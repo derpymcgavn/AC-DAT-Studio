@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.17.5</Version>
+    <Version>0.17.6</Version>
     <AssemblyName>ACAssetTool</AssemblyName>
     <StartupObject>ACAssetTool.Program</StartupObject>
   </PropertyGroup>

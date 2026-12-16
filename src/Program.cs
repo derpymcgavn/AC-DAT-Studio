@@ -3,6 +3,8 @@ namespace ACAssetTool;
 
 public static class Program
 {
+    internal static string StudioVersion => typeof(Program).Assembly.GetName().Version!.ToString(3);
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -63,6 +65,17 @@ public static class Program
             if(args[0]=="armor-builder"&&args.Length is 2 or 3)
             {
                 new Application().Run(new ArmorBuilderWindow(args[1],args.Length==3?args[2]:null));return 0;
+            }
+            if (args[0] == "armor-placement" && args.Length is 2 or 3)
+            {
+                new Application().Run(new ArmorPlacementWindow(args[1], args.Length == 3 ? args[2] : null));
+                return 0;
+            }
+            if (args[0] == "armor-placement-build" && args.Length == 4)
+            {
+                using var placementSource = new Engine(args[1]);
+                ArmorPlacementBuild.Build(placementSource, ArmorPlacementConfig.Load(args[2]), args[3], Console.WriteLine);
+                return 0;
             }
             if(args[0]=="armor-world-catalog"&&args.Length==2)
             {
@@ -267,8 +280,8 @@ public static class Program
         }
         catch(Exception ex) { Console.Error.WriteLine(ex.ToString());return 1; }
     }
-    private static void Help()=>Console.WriteLine("""
-        AC DAT Studio 0.17.1 — Original Windows client + ACE / end-of-retail DATs
+    private static void Help()=>Console.WriteLine($"""
+        AC DAT Studio {StudioVersion} — Original Windows client + ACE / end-of-retail DATs
 
         No arguments: open desktop interface.
         content-patcher ["DAT folder"] ["catalog.json"]
@@ -281,6 +294,8 @@ public static class Program
         content-package "baseline DATs" "edited DATs" "root IDs,comma-separated" "new folder" "id" "display name"
           [--category value] [--preview image.png] [--server-template definition.json] [--replace-roots]
         armor-builder "DAT folder" ["armor session JSON"]
+        armor-placement "DAT folder" ["armor placement JSON"]
+        armor-placement-build "DAT folder" "armor placement JSON" "new DAT folder"
         armor-package-test "new test folder"
         armor-ui-test "DAT folder" "new test folder"
         render-armor "DAT folder" "output PNG" ["armor session JSON"]

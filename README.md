@@ -26,6 +26,17 @@ dotnet run --project .\src\ACAssetTool.csproj -c Release -- keyframe-editor "C:\
 
 See [Keyframe animation](docs/keyframe-editor.md) and [Armor WorldObj catalog](docs/armor-world-catalog.md) for workflow details.
 
+## Place armor on a character
+
+Select a clothing table in the asset library, then choose **Tools → Armor Builder → Place armor**. Pick a body and a rigid part. Adjust position, rotation, and scale in the preview. Choose a material when you want to move one layer of a piece. Each body setup has its own transform.
+
+Save the placement JSON with the armor project. Reopen it with **Open placement…** or pass it when you launch the editor. You can build a separate DAT set from the saved placement and a source DAT set with room for a new portal index.
+
+```powershell
+dotnet run --project .\src\ACAssetTool.csproj -c Release -- armor-placement "C:\AC\source-dats" "armor-placement.json"
+dotnet run --project .\src\ACAssetTool.csproj -c Release -- armor-placement-build "C:\AC\source-dats" "armor-placement.json" "C:\AC\placed-dats"
+```
+
 ## License
 
 AC DAT Studio uses the [MIT License](LICENSE). Dependency notices are in [licenses](licenses/THIRD-PARTY-NOTICES.txt). Use your own Asheron’s Call client DATs with the editor.

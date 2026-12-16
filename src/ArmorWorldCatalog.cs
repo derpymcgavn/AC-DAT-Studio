@@ -65,18 +65,24 @@ internal static class ArmorWorldCatalog
     }
 
     private static Dictionary<uint,DBObj>? PreviewPalette(Engine engine,ClothingTable table,uint template,double shade)
+        => PreviewPalette(engine,[table],template,shade,preferLower:false);
+
+    internal static Dictionary<uint,DBObj>? PreviewPalette(Engine engine,IEnumerable<ClothingTable> outfit,uint template,double shade,bool preferLower=true)
     {
         const uint paletteId=0x0400007E;
-        if(!table.ClothingSubPalEffects.TryGetValue(template,out var effects)||!Exists(engine,paletteId))return null;
+        var effects=outfit.Where(table=>table.ClothingSubPalEffects.ContainsKey(template))
+            .SelectMany(table=>table.ClothingSubPalEffects[template].CloSubPalettes).ToArray();
+        if(effects.Length==0||!Exists(engine,paletteId))return null;
         var basis=(Palette)engine.Read(paletteId);
         var composite=new Palette {Id=basis.Id,Colors=basis.Colors.ToList()};
         double value=double.IsFinite(shade)?Math.Clamp(shade,0,1):.5;
-        foreach(var effect in effects.CloSubPalettes)
+        foreach(var effect in effects)
         {
             if(!Exists(engine,effect.PaletteSet))continue;
             var set=(PalSet)engine.Read(effect.PaletteSet);
             if(set.Palettes.Count==0)continue;
-            int index=Math.Min(set.Palettes.Count-1,(int)(value*set.Palettes.Count));
+            double entries=preferLower?set.Palettes.Count-.000001:set.Palettes.Count;
+            int index=Math.Min(set.Palettes.Count-1,(int)(value*entries));
             uint chosenId=set.Palettes[index].DataId;
             if(!Exists(engine,chosenId))continue;
             var chosen=(Palette)engine.Read(chosenId);

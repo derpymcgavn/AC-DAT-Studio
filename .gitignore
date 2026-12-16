@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.log
+*.dat
+*.dat.*
+*.acanim.json
+*-credentials.json
+TestResults/

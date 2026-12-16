@@ -1,0 +1,28 @@
+ACAssetTool includes the following open-source libraries:
+
+Chorizite.DatReaderWriter 2.1.9 — MIT
+https://github.com/Chorizite/DatReaderWriter
+
+BCnEncoder.Net 2.2.1 — MIT (also offered under the Unlicense)
+Copyright 2020 Nomi Lakkala
+https://github.com/Nominom/BCnEncoder.NET
+
+CommunityToolkit.HighPerformance 8.4.0 — MIT
+https://github.com/CommunityToolkit/dotnet
+
+DotNet.Standard.Common 2.0.1 — Apache-2.0
+Copyright 2020, dawn zhu
+https://github.com/dawnzhu/NParsing/tree/master/src/DotNet.Standard.Common
+
+System.IO.Pipelines 9.0.5 — MIT
+https://github.com/dotnet/runtime
+
+ZLibDotNet 0.1.1 — Zlib
+Copyright Magnus Montin
+https://github.com/mgnsm/ZLibDotNet
+
+Full applicable license texts and supplied third-party notices are included here.
+System.Memory and System.Buffers are resolved through the installed .NET runtime
+for this Windows .NET 8 build. The Windows Desktop Runtime is not bundled.
+
+This package contains no Asheron's Call client, DAT files, or game artwork.

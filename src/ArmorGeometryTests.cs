@@ -1,0 +1,59 @@
+using System.IO;
+using System.Numerics;
+using System.Text.Json;
+using DatReaderWriter.DBObjs;
+using Animation=DatReaderWriter.DBObjs.Animation;
+
+namespace ACAssetTool;
+
+/// <summary>Offline executable acceptance checks; new output folder only, source DATs opened read-only.</summary>
+public static class ArmorGeometryTests
+{
+    public static object Run(string source,string newFolder)
+    {
+        if(Directory.Exists(newFolder)||File.Exists(newFolder))throw new IOException("Preserve prior geometry results; choose a new folder.");Directory.CreateDirectory(newFolder);
+        var checks=new List<string>();void Check(bool ok,string label){if(!ok)throw new InvalidDataException(label);checks.Add(label);Console.WriteLine("PASS: "+label);}
+        void Reject(Action action,string label){bool rejected=false;try{action();}catch(InvalidDataException){rejected=true;}Check(rejected,label);}
+        static ArmorBuilderCorner C(float x,float y,float z)=>new(){Position=[x,y,z],Normal=[0,0,1],UV=[x,y]};
+        static ArmorBuilderTriangle T(int id,float x,int mat=0)=>new(){Id=id,SourceFace=id,Material=mat,Corners=[C(x,0,0),C(x+.2f,0,0),C(x,.2f,0)]};
+        static ArmorBuilderDocument Synthetic()=>new(){SetupId=0x02000001,Materials=[new(){Index=0,Name="First"},new(){Index=1,Name="Second"}],Parts=[new(){Index=0,Name="A",NativeSurfaceIds=[0x08000001],ReferenceTriangles=[T(0,0)]},new(){Index=1,Name="B",NativeSurfaceIds=[0x08000001],ReferenceTriangles=[T(0,1)]}]};
+        var sourceState=Engine.DatNames.Select(n=>new FileInfo(Path.Combine(source,n))).Select(f=>(f.FullName,f.Length,f.LastWriteTimeUtc)).ToArray();
+        using var engine=new Engine(source);
+        try
+        {
+            Check(Math.Abs(ArmorGeometry.DistanceSquared(new(.1f,.1f,2),Vector3.Zero,Vector3.UnitX,Vector3.UnitY)-4)<1e-6,"Closest triangle interior uses perpendicular distance");
+            Check(Math.Abs(ArmorGeometry.DistanceSquared(new(-1,0,0),Vector3.Zero,Vector3.UnitX,Vector3.UnitY)-1)<1e-6,"Closest triangle vertex region");
+            Check(Math.Abs(ArmorGeometry.DistanceSquared(new(.5f,-1,0),Vector3.Zero,Vector3.UnitX,Vector3.UnitY)-1)<1e-6,"Closest triangle edge region");
+            Reject(()=>ArmorGeometry.Matrix(ArmorGeometry.ToArray(Matrix4x4.CreateScale(-1,1,1))),"Reflection transforms rejected");
+            Reject(()=>ArmorGeometry.Matrix(ArmorGeometry.ToArray(Matrix4x4.CreateScale(0))),"Singular transforms rejected");
+            var badMatrix=ArmorGeometry.Identity;badMatrix[0]=float.NaN;Reject(()=>ArmorGeometry.Matrix(badMatrix),"Nonfinite transforms rejected");
+            var doc=Synthetic();doc.Triangles=[T(0,.01f),T(1,1.01f,1),T(2,9)];doc.Assignments=doc.Triangles.Select(t=>new ArmorTriangleAssignment{TriangleId=t.Id}).ToList();ArmorGeometry.SuggestAssignments(doc);
+            Check(doc.Assignments.Select(a=>a.PartIndex).SequenceEqual([0,1,-1]),"Nearest donor parts and maximum distance produce explicit unassigned triangles");
+            var original=JsonSerializer.Serialize(doc.Triangles);ArmorGeometry.Reassign(doc,[0],1);ArmorGeometry.SuggestAssignments(doc);Check(doc.Assignments[0].PartIndex==1&&doc.Assignments[0].Manual&&doc.Assignments[0].NeedsReview,"Manual reassignment survives suggestions and flags disagreement");
+            ArmorGeometry.SuggestAssignments(doc,new(){AllowedParts=[0],PreserveManual=false,MaximumDistance=2});Check(doc.Assignments[1].PartIndex==0,"Coverage-limited suggestions cannot assign outside selected native donor parts");
+            Check(JsonSerializer.Serialize(doc.Triangles)==original,"Assignments preserve full source triangle, material, UV and normal records");
+            var joint=Synthetic();joint.Triangles=[new(){Id=0,Material=0,Corners=[C(.05f,.02f,0),C(1.05f,.02f,0),C(.5f,.1f,0)]}];joint.Assignments=[new(){TriangleId=0}];ArmorGeometry.SuggestAssignments(joint,new(){MaximumDistance=2,AmbiguityDistance=1});Check(joint.Assignments[0].CrossesPartBoundary&&joint.Assignments[0].Ambiguous&&joint.Assignments[0].NeedsReview,"Joint-spanning and competing part suggestions require explicit review");
+            var complete=Synthetic();complete.Triangles=[T(0,0),T(1,1,1)];complete.Assignments=[new(){TriangleId=0,PartIndex=0},new(){TriangleId=1,PartIndex=1}];Check(complete.Parts.Sum(p=>ArmorGeometry.GetPartFaces(complete,p.Index).Count)==complete.Triangles.Count,"Rigid splitting retains every complete triangle exactly once");
+            var transform=Matrix4x4.CreateScale(2,3,4)*Matrix4x4.CreateRotationZ(.4f)*Matrix4x4.CreateTranslation(1,2,3);ArmorGeometry.SetSourceTransform(complete,ArmorGeometry.ToArray(transform));var transformed=ArmorGeometry.GetPartFaces(complete,0)[0];Check(Vector3.Distance(transformed.Corners[0].Position,Vector3.Transform(Vector3.Zero,transform))<1e-6&&Math.Abs(transformed.Corners[0].Normal.Length()-1)<1e-6,"Source fit uses positive affine positions and inverse-transpose normalized normals");
+            string obj=Path.Combine(newFolder,"mixed.obj");File.WriteAllText(obj,"o Coat\ng Front\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nusemtl red cloth\nf -4/-4/1 -3/-3/1 -2/-2/1 -1/-1/1\ng Patch\nusemtl blue metal\nf 1 2 3\n");var imported=Synthetic();ArmorGeometry.ImportObj(imported,obj);
+            Check(imported.Triangles.Count==3&&imported.Materials.Select(m=>m.Name).Contains("red cloth")&&imported.Materials.Select(m=>m.Name).Contains("blue metal"),"OBJ negative indices, named materials, convex quad and missing UV/normal forms accepted");
+            Check(imported.Triangles.Take(2).All(t=>t.SourceFace==0&&t.GroupName=="Front")&&imported.Triangles[2].SourceFace==1&&imported.Triangles[2].GroupName=="Patch","OBJ polygon and group provenance retained through fan triangulation");
+            Check(imported.Materials.All(m=>!m.UseNativeTexture)&&imported.PreserveBodyUnderlay,"External shell materials remain explicit and body underlay defaults on");
+            string round=Path.Combine(newFolder,"roundtrip.obj");ArmorGeometry.WriteObj(ArmorGeometry.GetSourceFaces(imported),round);var parsed=Meshes.Parse(round,imported.Materials.Count);Check(parsed.Count==3&&parsed.Zip(ArmorGeometry.GetSourceFaces(imported)).All(pair=>pair.First.Material==pair.Second.Material&&pair.First.Corners.Zip(pair.Second.Corners).All(c=>Vector3.Distance(c.First.Position,c.Second.Position)<1e-6&&Vector2.Distance(c.First.UV,c.Second.UV)<1e-6&&Vector3.Distance(c.First.Normal,c.Second.Normal)<1e-6)),"OBJ export roundtrips every ordered corner and material without welding");
+            var snap=JsonSerializer.Serialize(imported);string invalid=Path.Combine(newFolder,"invalid.obj");File.WriteAllText(invalid,"v NaN 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");Reject(()=>ArmorGeometry.ImportObj(imported,invalid),"Nonfinite OBJ rejected atomically");Check(JsonSerializer.Serialize(imported)==snap,"Failed import leaves prior document unchanged");
+            string one=Path.Combine(newFolder,"session-1.json"),two=Path.Combine(newFolder,"session-2.json");ArmorGeometry.Save(imported,one);ArmorGeometry.Save(ArmorGeometry.Load(one),two);Check(File.ReadAllBytes(one).SequenceEqual(File.ReadAllBytes(two)),"Save/load/save is deterministic with complete float-array state");
+            var cloned=ArmorGeometry.Clone(imported);cloned.Triangles[0].Corners[0].Position[0]=7;Check(imported.Triangles[0].Corners[0].Position[0]==0,"Undo clone isolates all nested geometry arrays");
+            var invalidRef=ArmorGeometry.Clone(imported);invalidRef.Parts[0].ReferenceTriangles[0].Corners[0].UV=[float.NaN,0];Reject(()=>ArmorGeometry.Validate(invalidRef),"Malformed stored native reference UV rejected");
+            var native=ArmorGeometry.Create(engine,0x02000001);Check(native.Parts.Count==34&&native.AnimationId!=0,"Actual human native Setup resolves its stored bind animation");ArmorGeometry.ValidateNative(native,engine);Check(true,"Actual native reference hashes, bind matrices and complete donor corner geometry match source");
+            var animations=ArmorGeometry.GetAnimationChoices(engine,native);Check(animations.Count==3&&animations.Select(a=>a.Id).Order().SequenceEqual(new uint[]{0x03000001,0x03000002,0x03000003})&&animations.All(a=>a.HighFrame>=a.LowFrame&&a.FramesPerSecond>0),"Native Ready/Walk/Run choices come from the actual human motion table and declared frame ranges");
+            ArmorGeometry.ImportNativeExample(engine,native,0x100000A5);Check(native.Triangles.Count>0&&native.Assignments.All(a=>a.Manual&&!a.NeedsReview&&native.Triangles[a.TriangleId].SourcePart==a.PartIndex),"Actual Platemail Hauberk example preserves explicit native part assignments");Check(native.Materials.All(m=>m.UseNativeTexture&&m.NativeSurfaceId!=0)&&!native.PreserveBodyUnderlay,"Native example retains effective native materials and prevents duplicate body underlay");
+            var nativeClip=(Animation)engine.Read(native.AnimationId);int testFrame=Math.Min(1,nativeClip.PartFrames.Count-1);var frame=ArmorGeometry.BuildPreviewFrame(engine,native,native.AnimationId,testFrame);var pose=RigAnimationEditing.BuildPose((Setup)engine.Read(native.SetupId),nativeClip,testFrame);Check(frame.Parts.All(p=>p.PartToActor.SequenceEqual(ArmorGeometry.ToArray(pose[p.Index]))&&p.ShowNativeBody==!p.HasArmor),"Animated replacement preview uses actual stored absolute native matrices once and honest body visibility");
+            double maxError=0;foreach(var part in native.Parts){var assigned=native.Triangles.Where(t=>t.SourcePart==part.Index).ToArray();var local=ArmorGeometry.GetPartFaces(native,part.Index);for(int i=0;i<local.Count;i++)for(int c=0;c<3;c++){var actual=Vector3.Transform(local[i].Corners[c].Position,ArmorGeometry.Matrix(part.BindToActor));var expected=new Vector3(assigned[i].Corners[c].Position[0],assigned[i].Corners[c].Position[1],assigned[i].Corners[c].Position[2]);maxError=Math.Max(maxError,Vector3.Distance(actual,expected));}}Check(maxError<1e-5,"Native example actor-to-part-to-actor roundtrip preserves all ordered source positions");
+            var changedHash=ArmorGeometry.Clone(native);changedHash.NativeRecordHashes[changedHash.NativeRecordHashes.Keys.First()]=new string('0',64);Reject(()=>ArmorGeometry.ValidateNative(changedHash,engine),"Changed native source hash fails closed");var changedReference=ArmorGeometry.Clone(native);changedReference.Parts.First(p=>p.ReferenceTriangles.Count>0).ReferenceTriangles[0].Corners[0].Position[0]+=.01f;Reject(()=>ArmorGeometry.ValidateNative(changedReference,engine),"Modified session reference geometry fails source binding");var changedBind=ArmorGeometry.Clone(native);changedBind.Parts[9].BindToActor[12]+=.01f;Reject(()=>ArmorGeometry.ValidateNative(changedBind,engine),"Modified bind transform fails source binding");
+            ArmorGeometry.Save(native,Path.Combine(newFolder,"native-plate-human.json"));ArmorGeometry.ExportMannequin(native,Path.Combine(newFolder,"mannequin"));Check(File.Exists(Path.Combine(newFolder,"mannequin","Native-Mannequin.obj")),"Editable source-bound native mannequin and example session exported");
+            Check(sourceState.All(s=>{var f=new FileInfo(s.FullName);return f.Length==s.Length&&f.LastWriteTimeUtc==s.LastWriteTimeUtc;}),"Source DAT sizes and timestamps unchanged by geometry tests");
+            var report=new{Passed=true,Count=checks.Count,Checks=checks,RuntimeAssemblySHA256=Engine.Hash(typeof(ArmorGeometry).Assembly.Location),Source=Path.GetFullPath(source),NativeSetup=native.SetupId,NativeClothingTable=native.NativeClothingTableId,NativeTriangles=native.Triangles.Count,NativeActorRoundtripMaxError=maxError,NoDatWrites=true};File.WriteAllText(Path.Combine(newFolder,"armor-geometry-tests.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));return report;
+        }
+        catch(Exception ex){File.WriteAllText(Path.Combine(newFolder,"failure.txt"),ex.ToString());throw;}
+    }
+}

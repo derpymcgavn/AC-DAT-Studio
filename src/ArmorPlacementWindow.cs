@@ -16,9 +16,6 @@ namespace ACAssetTool;
 
 public sealed class ArmorPlacementWindow : Window
 {
-    private const uint TuskerSleeves = 0x1000F640;
-    private const uint TuskerHead = 0x08001664;
-    private static readonly uint[] TuskerOutfit = [0x1000F308, 0x1000F30A, 0x1000F30B, 0x1000F30C, 0x1000F30D, 0x1000F30E];
     private static readonly string[] Labels = ["X", "Y", "Z", "Pitch", "Yaw", "Roll", "X", "Y", "Z"];
     private static readonly double[] Steps = [.005, .005, .005, 1, 1, 1, .02, .02, .02];
 
@@ -72,12 +69,9 @@ public sealed class ArmorPlacementWindow : Window
         {
             if (!string.IsNullOrWhiteSpace(configFile))
                 Install(ArmorPlacementConfig.Load(configFile), Path.GetFullPath(configFile));
-            else if (clothingTableId.HasValue || engine.Dats.Portal.Tree.TryGetFile(TuskerSleeves, out _))
+            else if (clothingTableId is uint id)
             {
-                uint id = clothingTableId ?? TuskerSleeves;
                 tableId.Text = JsonFiles.Hex(id);
-                if (id == TuskerSleeves)
-                    outfitIds.Text = string.Join(", ", TuskerOutfit.Where(table => engine.Dats.Portal.Tree.TryGetFile(table, out _)).Select(JsonFiles.Hex));
                 ApplyRoute();
             }
             else
@@ -280,18 +274,9 @@ public sealed class ArmorPlacementWindow : Window
             ?? throw new InvalidDataException("The clothing item has no matching playable body.");
         var firstPart = target.ClothingBaseEffects[nativeBody.SetupId].CloObjectEffects.OrderBy(effect => effect.Index).FirstOrDefault()
             ?? throw new InvalidDataException("The clothing item has no editable worn parts.");
-        bool isTusker = id == TuskerSleeves && target.ClothingBaseEffects[nativeBody.SetupId].CloObjectEffects.Any(effect => effect.Index == 10);
-        uint material = 0;
-        if (isTusker)
-        {
-            var setup = (Setup)engine.Read(nativeBody.SetupId);
-            var effect = target.ClothingBaseEffects[nativeBody.SetupId].CloObjectEffects.Last(effect => effect.Index == 10);
-            uint mesh = effect.ModelId.DataId != 0 ? effect.ModelId.DataId : setup.Parts[10].DataId;
-            if (engine.Read(mesh) is GfxObj head && head.Surfaces.Any(surface => surface.DataId == TuskerHead)) material = TuskerHead;
-        }
         Install(new ArmorPlacementConfig
         {
-            ClothingTableId = id, OutfitTableIds = underlay, PartIndex = isTusker ? 10 : checked((int)firstPart.Index), SurfaceId = material
+            ClothingTableId = id, OutfitTableIds = underlay, PartIndex = checked((int)firstPart.Index)
         }, null);
     }
 
@@ -419,7 +404,7 @@ public sealed class ArmorPlacementWindow : Window
                 geometry.Add(new EditableSurface(id, editable, item.Transform));
             }
             foreach (uint id in geometry.Select(item => item.Id).Distinct())
-                available.Add(new SurfaceChoice(id, id == TuskerHead ? $"Snow Tusker head · {id:X8}" : $"Material {id:X8}"));
+                available.Add(new SurfaceChoice(id, $"Material {id:X8}"));
             ghosts = new Model3DGroup();
             activePart.Children.Add(ghosts);
         }

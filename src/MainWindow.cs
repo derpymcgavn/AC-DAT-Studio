@@ -215,13 +215,15 @@ public sealed class MainWindow:Window
     private Task OpenArmorPlacement()
     {
         if (!SaveBeforeSwitch()) return Task.CompletedTask;
-        string file = Path.Combine(project.Text, "armor-placement.json");
         uint? clothingId = activeKind == "clothing" && catalog.SelectedItem is string selected
             ? JsonFiles.Id(selected) : (lastVisualAsset as ClothingTable)?.Id;
+        string? file = string.IsNullOrWhiteSpace(project.Text) ? null : Path.Combine(project.Text, "armor-placement.json");
+        if (!File.Exists(file) || clothingId.HasValue && ArmorPlacementConfig.Load(file!).ClothingTableId != clothingId)
+            file = null;
         renderer.Pause();
         try
         {
-            new ArmorPlacementWindow(source.Text, File.Exists(file) ? file : null, clothingId) { Owner = this }.ShowDialog();
+            new ArmorPlacementWindow(source.Text, file, clothingId) { Owner = this }.ShowDialog();
         }
         finally { renderer.SetPlaying(true); }
         return Task.CompletedTask;

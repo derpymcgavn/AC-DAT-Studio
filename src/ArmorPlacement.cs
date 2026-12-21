@@ -143,12 +143,12 @@ public static class ArmorPlacement
         }
     }
 
-    public static IReadOnlyList<MountRiderBody> FindBodies(Engine engine, ArmorPlacementConfig config)
+    public static IReadOnlyList<PlayerBody> FindBodies(Engine engine, ArmorPlacementConfig config)
     {
         config.Validate();
         var target = (ClothingTable)engine.Read(config.ClothingTableId);
-        var native = MountRiderBodies.Read(engine).ToDictionary(body => body.SetupId);
-        var bodies = new List<MountRiderBody>();
+        var native = PlayerBodies.Read(engine).ToDictionary(body => body.SetupId);
+        var bodies = new List<PlayerBody>();
         foreach (var (id, route) in target.ClothingBaseEffects)
         {
             var effect = route.CloObjectEffects.LastOrDefault(effect => effect.Index == config.PartIndex);
@@ -168,14 +168,12 @@ public static class ArmorPlacement
             if (mesh is null || !mesh.Flags.HasFlag(GfxObjFlags.HasDrawing) ||
                 !mesh.Polygons.Values.Any(polygon => Sides(mesh, polygon, config.SurfaceId) != (false, false)))
                 continue;
-            bodies.Add(known ?? new MountRiderBody
+            bodies.Add(known ?? new PlayerBody
             {
                 Key = $"native-{setup.Id:X8}",
                 Name = $"Native setup {setup.Id:X8}",
                 SetupId = setup.Id,
-                PartCount = setup.Parts.Count,
-                DefaultScriptId = setup.DefaultScript.DataId,
-                PoseSourceSetupId = setup.Id
+                PartCount = setup.Parts.Count
             });
         }
         return bodies.OrderBy(body => body.HeritageId == 0).ThenBy(body => body.HeritageId)

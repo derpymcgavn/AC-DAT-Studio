@@ -6,7 +6,6 @@ using DatReaderWriter;
 using DatReaderWriter.DBObjs;
 using DatReaderWriter.Enums;
 using DatReaderWriter.Lib.IO;
-using DatReaderWriter.Lib.IO.DatBTree;
 using DatReaderWriter.Types;
 
 namespace ACAssetTool;
@@ -14,6 +13,7 @@ namespace ACAssetTool;
 public sealed class Engine : IDisposable
 {
     public const string DefaultDats = @"C:\Turbine\Asheron's Call";
+    private const uint SkillTableId = 0x0E000004;
     public string Source { get; }
     public DatCollection Dats { get; }
     private readonly Action<string> log;
@@ -40,7 +40,7 @@ public sealed class Engine : IDisposable
         "paletteset"=>Dats.Portal.GetAllIdsOfType<PalSet>(),
         "animation"=>Dats.Portal.GetAllIdsOfType<Animation>(),
         "motion"=>Dats.Portal.GetAllIdsOfType<MotionTable>(),
-        "skill"=>new[]{RidingSkills.TableId},
+        "skill"=>new[]{SkillTableId},
         "particle"=>Dats.Portal.GetAllIdsOfType<ParticleEmitter>(),
         "fx-script"=>Dats.Portal.GetAllIdsOfType<PhysicsScript>(),
         "fx-table"=>Dats.Portal.GetAllIdsOfType<PhysicsScriptTable>(),
@@ -216,10 +216,7 @@ public sealed class Engine : IDisposable
         var project=JsonFiles.Read<AssetProject>(Path.Combine(projectFolder,"project.json"));
         if(project.Version is not (1 or 2)||project.Records.Count==0)throw new InvalidDataException("Unsupported or empty project. Collision edits require Studio0.15 or newer.");
         if(project.RecordWorkspace)
-        {
-            var workspaceReport=RecordWorkspace.Build(this,project,projectFolder,outputFolder,preserveIds,log);
-            RidingSkills.WriteDefinition(outputFolder,project.RidingSkill);return workspaceReport;
-        }
+            return RecordWorkspace.Build(this,project,projectFolder,outputFolder,preserveIds,log);
         foreach(var name in DatNames.Take(2))
         {
             log($"Checking source {name}…");
@@ -228,9 +225,8 @@ public sealed class Engine : IDisposable
         var prepared=PrepareAssets(projectFolder,project,preserveIds);
         var objects=prepared.Objects;var modified=prepared.Modified;var sourceIds=prepared.SourceIds;
         if(!objects.ContainsKey(JsonFiles.Id(project.RootId)))throw new InvalidDataException("Root ID is not in the project.");
-        ValidateRecords(objects,sourceIds,project);
-        var appendedFlightIds=project.Records.Where(r=>r.FlightMotion!=null).Select(r=>JsonFiles.Id(r.Id)).ToHashSet();
-        var map=preserveIds?objects.Keys.ToDictionary(id=>id,id=>id):Allocate(objects.Keys,appendedFlightIds);
+        ValidateRecords(objects,sourceIds);
+        var map=preserveIds?objects.Keys.ToDictionary(id=>id,id=>id):Allocate(objects.Keys);
         var destinations=objects.Keys.ToDictionary(id=>map[id],id=>Dats.Portal.Tree.HasFile(sourceIds[id])?"client_portal.dat":"client_highres.dat");
         foreach(var obj in objects.Values)
         {
@@ -239,22 +235,14 @@ public sealed class Engine : IDisposable
         }
         // Serialize and reparse every record before copying any large DATs.
         var packed=objects.Where(pair=>!preserveIds||modified.Contains(pair.Key)).ToDictionary(pair=>map[pair.Key],pair=>Pack(pair.Value));
-        var fixedOverrides=new HashSet<uint>();
-        var riding=RidingSkills.PrepareOverride(this,project.RidingSkill);
-        if(riding!=null)
-        {
-            packed.Add(RidingSkills.TableId,riding);destinations.Add(RidingSkills.TableId,"client_portal.dat");map.Add(RidingSkills.TableId,RidingSkills.TableId);fixedOverrides.Add(RidingSkills.TableId);
-        }
         if(packed.Count==0)throw new InvalidDataException("No record data changed. Edit the project before building in existing-ID mode.");
         foreach(var pair in packed)
         {
-            var check=fixedOverrides.Contains(pair.Key)?RecordCodec.Create(Dats.Portal,pair.Key):Create(pair.Key);check.Unpack(new DatBinReader(pair.Value));check.Id=pair.Key;
+            var check=Create(pair.Key);check.Unpack(new DatBinReader(pair.Value));check.Id=pair.Key;
             if(!Pack(check).SequenceEqual(pair.Value))throw new InvalidDataException($"Binary round trip failed for {pair.Key:X8}.");
         }
-        var report=DatPublisher.Publish(this,project,outputFolder,packed,destinations,map,preserveIds,log,fixedOverrides);
+        var report=DatPublisher.Publish(this,project,outputFolder,packed,destinations,map,preserveIds,log);
         WriteAceSnippet(outputFolder,objects[JsonFiles.Id(project.RootId)],map);
-        MountAssets.WriteBindings(outputFolder,project,map);
-        RidingSkills.WriteDefinition(outputFolder,project.RidingSkill);
         return report;
     }
     private sealed record PreparedAssets(Dictionary<uint,DBObj> Objects,HashSet<uint> Modified,Dictionary<uint,uint> SourceIds);
@@ -263,7 +251,7 @@ public sealed class Engine : IDisposable
         var project=JsonFiles.Read<AssetProject>(Path.Combine(projectFolder,"project.json"));
         if(project.RecordWorkspace)throw new InvalidDataException("Guided previews require an asset project.");
         var prepared=PrepareAssets(projectFolder,project,false);
-        ValidateRecords(prepared.Objects,prepared.SourceIds,project);
+        ValidateRecords(prepared.Objects,prepared.SourceIds);
         return prepared.Objects;
     }
     private PreparedAssets PrepareAssets(string projectFolder,AssetProject project,bool preserveIds)
@@ -277,8 +265,6 @@ public sealed class Engine : IDisposable
             bool staged=id!=sourceId;
             if((id>>24)!=(sourceId>>24))throw new InvalidDataException("A staged record must keep the same type as its source template.");
             if(staged&&(Dats.Portal.Tree.HasFile(id)||Dats.HighRes.Tree.HasFile(id)))throw new InvalidDataException($"Staged record {id:X8} collides with an existing DAT record.");
-            MountAssets.ValidateRecord(record,staged);
-            MountFlightAssets.ValidateRecord(record,staged);
             if(Convert.ToHexString(SHA256.HashData(Raw(sourceId)))!=record.BinaryHash)throw new InvalidDataException($"Source identity mismatch for {id:X8} (template {sourceId:X8}).");
             if(Hash(path)!=record.BinaryHash)throw new InvalidDataException($"Preserved binary {record.Binary} was modified. Edit supported project fields, OBJ, or PNG files instead.");
             var obj=Create(id);
@@ -296,19 +282,13 @@ public sealed class Engine : IDisposable
             sourceIds[id]=sourceId;if(staged)modified.Add(id);
         }
         ParticleAttachments.ValidateProject(project,objects);
-        MountAssets.ValidateProject(project,objects,this);
-        MountFlightAssets.ValidateProject(project,objects);
         return new PreparedAssets(objects,modified,sourceIds);
     }
     internal void ApplyEdits(DBObj obj,AssetRecord record,string folder,AssetProject project,bool editedTexture=true)
     {
-        MountAssets.ApplyBeforeEdits(obj,record,this);
         PaletteEditing.Apply(obj,record);
         RigAnimationEditing.Apply(obj,record,folder);
         GuidedAssets.ApplyRecordEdits(obj,record);
-        MountColorIsolation.ApplyRecordEdits(obj,record);
-        MountPaletteVariants.ApplyRecordEdits(obj,record);
-        RiderStartupEffects.ApplyRecordEdits(obj,record,this);
         ParticleEditing.Apply(obj,record);
         ParticleAttachments.ApplyScript(obj,record);
         if(obj is Setup setup && record.Setup is { } e)
@@ -416,7 +396,7 @@ public sealed class Engine : IDisposable
     private static float Nonnegative(float n)=>float.IsFinite(n)&&n>=0?n:throw new InvalidDataException("Setup dimensions must be finite and nonnegative.");
     private static float Unit(float n)=>float.IsFinite(n)&&n>=0&&n<=1?n:throw new InvalidDataException("Material parameters must be between zero and one.");
 
-    internal void ValidateRecords(Dictionary<uint,DBObj> objects,Dictionary<uint,uint>? sourceIds=null,AssetProject? project=null)
+    internal void ValidateRecords(Dictionary<uint,DBObj> objects,Dictionary<uint,uint>? sourceIds=null)
     {
         foreach(var obj in objects.Values)
         {
@@ -424,8 +404,7 @@ public sealed class Engine : IDisposable
             RigAnimationEditing.Validate(obj);
             var original=TryRead(sourceIds?.GetValueOrDefault(obj.Id,obj.Id)??obj.Id);
             SetupCollisionEditing.Validate(obj,original);
-            var record=project?.Records.FirstOrDefault(r=>JsonFiles.Id(r.Id)==obj.Id);
-            ParticleEditing.Validate(obj,RiderStartupEffects.ValidationBaseline(this,record,original));
+            ParticleEditing.Validate(obj,original);
             DatValidation.Validate(obj,original);
             RigAnimationEditing.ValidateCompatibility(obj,id=>objects.GetValueOrDefault(id)??TryRead(id),original,id=>TryRead(sourceIds?.GetValueOrDefault(id,id)??id));
             void Typed(uint id,uint type,bool zero=false)
@@ -478,12 +457,10 @@ public sealed class Engine : IDisposable
         foreach(var field in value.GetType().GetFields(BindingFlags.Instance|BindingFlags.Public))foreach(var r in AllReferences(field.GetValue(value)))yield return r;
     }
 
-    private Dictionary<uint,uint> Allocate(IEnumerable<uint> ids,IReadOnlySet<uint>? appendedIds=null)
+    private Dictionary<uint,uint> Allocate(IEnumerable<uint> ids)
     {
         var map=new Dictionary<uint,uint>();var used=new HashSet<uint>();var nextByType=new Dictionary<uint,uint>();
-        // Keep every pre-flight destination stable; alternate tables consume IDs only
-        // after the original records have followed their unchanged allocation order.
-        foreach(uint id in ids.OrderBy(id=>appendedIds?.Contains(id)==true?1:0).ThenBy(id=>id))
+        foreach(uint id in ids.OrderBy(id=>id))
         {
             uint type=id>>24; uint low=type is 5 or 6 or 7 ? 0x00FFFFFFu : 0x0000FFFFu;
             uint first=type<<24;uint candidate=nextByType.GetValueOrDefault(type,first|low);

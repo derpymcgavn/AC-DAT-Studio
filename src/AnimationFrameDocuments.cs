@@ -29,7 +29,7 @@ public static class AnimationFrameDocuments
     {
         var clip=record.Animation??throw new InvalidDataException("This record has no animation edit.");
         if(clip.FrameDocument!=null)throw new InvalidDataException("This animation already has an external frame document.");
-        Validate(clip,record.GeneratedTopology!=null);
+        Validate(clip);
         string relative=$"animations/{JsonFiles.Id(record.Id):X8}.animation.json",file=Engine.SafePath(Path.GetFullPath(projectFolder),relative);
         if(File.Exists(file))throw new IOException("An animation frame document already exists at "+relative);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -43,23 +43,21 @@ public static class AnimationFrameDocuments
         }
         finally{if(File.Exists(temporary))File.Delete(temporary);}
     }
-    public static AnimationEdit Read(string projectFolder,AnimationEdit clip,bool generatedInPlace=false)
+    public static AnimationEdit Read(string projectFolder,AnimationEdit clip)
     {
-        if(clip.FrameDocument==null){Validate(clip,generatedInPlace);return clip;}
+        if(clip.FrameDocument==null){Validate(clip);return clip;}
         if(clip.Frames.Count!=0)throw new InvalidDataException("Choose inline animation frames or the linked frame document, not both.");
         string file=Engine.SafePath(Path.GetFullPath(projectFolder),clip.FrameDocument);
         if(new FileInfo(file).Length>256L*1024*1024)throw new InvalidDataException("One animation frame document exceeds256MiB.");
         var doc=JsonFiles.Read<Document>(file);
         if(doc.Version!=1||doc.PartCount!=clip.PartCount)throw new InvalidDataException("The animation frame document version or part count differs from its project record.");
         if(clip.FrameCount>0&&clip.FrameCount!=doc.Frames.Count)throw new InvalidDataException("Animation FrameCount differs from the linked document. Update the declared count when intentionally changing clip timing.");
-        var result=new AnimationEdit{PartCount=doc.PartCount,Frames=doc.Frames};Validate(result,generatedInPlace);return result;
+        var result=new AnimationEdit{PartCount=doc.PartCount,Frames=doc.Frames};Validate(result);return result;
     }
-    private static void Validate(AnimationEdit clip,bool generatedInPlace)
+    private static void Validate(AnimationEdit clip)
     {
         if(clip.PartCount is <1 or >32767||clip.Frames.Count is <1 or >100000||(long)clip.PartCount*clip.Frames.Count>2000000)
             throw new InvalidDataException("Invalid or excessive animation frame/part count.");
         if(clip.Frames.Any(f=>f.Parts.Count!=clip.PartCount))throw new InvalidDataException("Every animation frame must match the declared part count.");
-        if(generatedInPlace&&clip.Frames.Any(f=>f.SourceFrame!=-1||f.Root!=null))
-            throw new InvalidDataException("Generated mount tracks must be complete in-place frames without inherited source hooks.");
     }
 }

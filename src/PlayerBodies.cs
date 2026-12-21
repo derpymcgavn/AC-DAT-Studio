@@ -3,7 +3,7 @@ using DatReaderWriter.Lib.IO;
 
 namespace ACAssetTool;
 
-public sealed class MountRiderBody
+public sealed class PlayerBody
 {
     public string Key {get;set;}="";
     public string Name {get;set;}="";
@@ -13,20 +13,17 @@ public sealed class MountRiderBody
     public int HairStyle {get;set;}
     public float NativeScale {get;set;}=1;
     public int PartCount {get;set;}
-    public uint RawMotionTableId {get;set;}
     public uint MotionTableId {get;set;}
-    public uint DefaultScriptId {get;set;}
-    public uint PoseSourceSetupId {get;set;}
 }
 
 /// <summary>Actual retail CharGen bodies plus the eight current ACE barber variants; both Olthoi forms are excluded.</summary>
-public static class MountRiderBodies
+public static class PlayerBodies
 {
-    public static IReadOnlyList<MountRiderBody> Load(string source){using var engine=new Engine(source);return Read(engine);}
-    internal static List<MountRiderBody> Read(Engine engine)
+    public static IReadOnlyList<PlayerBody> Load(string source){using var engine=new Engine(source);return Read(engine);}
+    internal static List<PlayerBody> Read(Engine engine)
     {
         if(!engine.Dats.Portal.TryGetFileBytes(0x0E000002,out var bytes))throw new InvalidDataException("The source CharGen table is missing.");
-        var table=new CharGen();table.Unpack(new DatBinReader(bytes));var result=new List<MountRiderBody>();
+        var table=new CharGen();table.Unpack(new DatBinReader(bytes));var result=new List<PlayerBody>();
         var setups=new HashSet<uint>();
         foreach(var heritage in table.HeritageGroups.OrderBy(p=>(uint)p.Key))
         {
@@ -35,22 +32,22 @@ public static class MountRiderBodies
             foreach(var pair in heritage.Value.Genders.OrderBy(p=>p.Key))
             {
                 var gender=pair.Value;uint baseSetup=gender.SetupId;
-                Add(baseSetup,0,baseSetup);
+                Add(baseSetup,0);
                 for(int index=0;index<gender.HairStyles.Count;index++)
                 {
                     uint alternate=gender.HairStyles[index].AlternateSetup;
-                    if(alternate!=0&&alternate!=uint.MaxValue)Add(alternate,index,alternate);
+                    if(alternate!=0&&alternate!=uint.MaxValue)Add(alternate,index);
                 }
-                void Add(uint id,int hairStyle,uint poseSource)
+                void Add(uint id,int hairStyle)
                 {
                     if(!setups.Add(id))return;
                     var setup=(Setup)engine.Read(id);
-                    if(setup.Parts.Count is <1 or >255)throw new InvalidDataException("A playable rider body exceeds the retail object-description part range.");
+                    if(setup.Parts.Count is <1 or >255)throw new InvalidDataException("A playable body exceeds the retail object-description part range.");
                     string family=heritageId<=4?"human":heritageId switch{5=>"umbraen",6=>"gear-knight",7=>"tumerok",8=>"lugian",9=>"empyrean",10=>"penumbraen",11=>"undead",_=>throw new InvalidDataException()};
                     string sex=pair.Key==1?"male":"female";
                     string variant=id switch{0x02001A9C or 0x02001AA0=>"-skeleton",0x02001A9D or 0x02001AA1=>"-zombie",_=>id==baseSetup?"":"-"+id.ToString("x8")};
                     string label=family=="gear-knight"?"Gear Knight":char.ToUpperInvariant(family[0])+family[1..];
-                    result.Add(new(){Key=family+"-"+sex+variant,Name=label+" "+sex+variant.Replace('-',' '),SetupId=id,HeritageId=heritageId,Gender=pair.Key,HairStyle=hairStyle,NativeScale=gender.Scale/100f,PartCount=setup.Parts.Count,RawMotionTableId=gender.MotionTable,MotionTableId=heritageId==9?(pair.Key==1?0x0900020Eu:0x0900020Du):gender.MotionTable,DefaultScriptId=setup.DefaultScript,PoseSourceSetupId=poseSource});
+                    result.Add(new(){Key=family+"-"+sex+variant,Name=label+" "+sex+variant.Replace('-',' '),SetupId=id,HeritageId=heritageId,Gender=pair.Key,HairStyle=hairStyle,NativeScale=gender.Scale/100f,PartCount=setup.Parts.Count,MotionTableId=heritageId==9?(pair.Key==1?0x0900020Eu:0x0900020Du):gender.MotionTable});
                 }
             }
         }
@@ -63,9 +60,9 @@ public static class MountRiderBodies
         {
             var basis=result.Single(r=>r.SetupId==canonical);var setup=(Setup)engine.Read(id);
             if(!setups.Add(id)||setup.Parts.Count!=basis.PartCount)throw new InvalidDataException("A legal no-crown/no-flame body does not match its reviewed source policy.");
-            result.Add(new(){Key=basis.Key+suffix,Name=basis.Name+suffix.Replace('-',' '),SetupId=id,HeritageId=basis.HeritageId,Gender=basis.Gender,HairStyle=basis.HairStyle,NativeScale=basis.NativeScale,PartCount=setup.Parts.Count,RawMotionTableId=basis.RawMotionTableId,MotionTableId=basis.MotionTableId,DefaultScriptId=setup.DefaultScript,PoseSourceSetupId=canonical});
+            result.Add(new(){Key=basis.Key+suffix,Name=basis.Name+suffix.Replace('-',' '),SetupId=id,HeritageId=basis.HeritageId,Gender=basis.Gender,HairStyle=basis.HairStyle,NativeScale=basis.NativeScale,PartCount=setup.Parts.Count,MotionTableId=basis.MotionTableId});
         }
-        if(result.Count!=28||result.Any(r=>r.SetupId is 0x02001A20 or 0x02001A21))throw new InvalidDataException("Expected exactly28 reviewed playable rider bodies, excluding both Olthoi forms.");
+        if(result.Count!=28||result.Any(r=>r.SetupId is 0x02001A20 or 0x02001A21))throw new InvalidDataException("Expected exactly 28 reviewed playable bodies, excluding both Olthoi forms.");
         return result;
     }
 }

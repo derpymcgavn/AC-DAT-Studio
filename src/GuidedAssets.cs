@@ -268,8 +268,6 @@ public static partial class GuidedAssets
             var value=(DBObj)Activator.CreateInstance(source.GetType())!;
             var binary=Engine.SafePath(Folder,record.Binary);if(Engine.Hash(binary)!=record.BinaryHash)throw new InvalidDataException("A preserved record binary changed; restore it before guided editing.");
             value.Unpack(new DatBinReader(File.ReadAllBytes(binary)));value.Id=JsonFiles.Id(record.Id);
-            uint id=JsonFiles.Id(record.Id),sourceId=JsonFiles.Id(record.SourceId??record.Id);
-            MountAssets.ValidateRecord(record,id!=sourceId&&!Reader.Dats.Portal.Tree.HasFile(id)&&!Reader.Dats.HighRes.Tree.HasFile(id));
             Reader.ApplyEdits(value,record,Folder,Project,editedTexture);
             return value;
         }

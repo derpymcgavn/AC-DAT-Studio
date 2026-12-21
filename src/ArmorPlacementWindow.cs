@@ -270,7 +270,7 @@ public sealed class ArmorPlacementWindow : Window
         }
         if (!AllowDiscard()) return;
         var target = ReadClothing(id);
-        var nativeBody = MountRiderBodies.Read(engine).FirstOrDefault(body => target.ClothingBaseEffects.ContainsKey(body.SetupId))
+        var nativeBody = PlayerBodies.Read(engine).FirstOrDefault(body => target.ClothingBaseEffects.ContainsKey(body.SetupId))
             ?? throw new InvalidDataException("The clothing item has no matching playable body.");
         var firstPart = target.ClothingBaseEffects[nativeBody.SetupId].CloObjectEffects.OrderBy(effect => effect.Index).FirstOrDefault()
             ?? throw new InvalidDataException("The clothing item has no editable worn parts.");
@@ -671,7 +671,7 @@ public sealed class ArmorPlacementWindow : Window
         return panel;
     }
 
-    private MountRiderBody? CurrentBody => (bodies.SelectedItem as BodyChoice)?.Body;
+    private PlayerBody? CurrentBody => (bodies.SelectedItem as BodyChoice)?.Body;
     private static bool TryNumber(string text, out double value) =>
         (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
          double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)) && double.IsFinite(value);
@@ -686,7 +686,7 @@ public sealed class ArmorPlacementWindow : Window
     };
 
     private enum Gesture { None, Orbit, Pan, Move }
-    private sealed record BodyChoice(MountRiderBody Body, string Label);
+    private sealed record BodyChoice(PlayerBody Body, string Label);
     private sealed record PartChoice(int Index, string Label);
     private sealed record SurfaceChoice(uint Id, string Label);
     private sealed record EditableSurface(uint Id, GeometryModel3D Model, Transform3D Native);

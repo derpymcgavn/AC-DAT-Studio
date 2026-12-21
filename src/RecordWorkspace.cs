@@ -38,8 +38,6 @@ public static class RecordWorkspace
     public static Dictionary<string,string> Build(Engine engine,AssetProject project,string folder,string output,bool preserveIds,Action<string> log)
     {
         if(!preserveIds)throw new InvalidDataException("A record workspace edits existing DAT IDs. Select 'Edit existing IDs in copies' to build it.");
-        if(project.RidingSkill?.Enabled==true&&(project.Database!="client_portal.dat"||!project.Records.Any(r=>JsonFiles.Id(r.Id)==RidingSkills.TableId)))
-            throw new InvalidDataException("An enabled Riding record workspace must contain the portal skill table.");
         foreach(var name in Engine.DatNames)
             if(!project.SourceHashes.TryGetValue(name,out var hash)||Engine.Hash(Path.Combine(engine.Source,name))!=hash)throw new InvalidDataException($"Source fingerprint differs: {name}.");
         var db=engine.Database(project.Database);var packed=new Dictionary<uint,byte[]>();var typedEdits=new Dictionary<uint,DBObj>();var seen=new HashSet<uint>();
@@ -69,7 +67,6 @@ public static class RecordWorkspace
                 var check=RecordCodec.Create(db,id);check.Unpack(new DatBinReader(raw,db));
                 if(!Engine.Pack(check).SequenceEqual(raw))throw new InvalidDataException($"Edited record failed binary round trip: {id:X8}.");
             }
-            if(id==RidingSkills.TableId)RidingSkills.ValidateDefinition(engine,raw,project.RidingSkill);
             if((rawChanged||jsonChanged||particleEdit)&&!raw.SequenceEqual(sourceBytes)&&!packed.TryAdd(id,raw))throw new InvalidDataException($"Duplicate workspace ID {id:X8}.");
         }
         if(packed.Count==0)throw new InvalidDataException("No workspace records changed. Edit a record document before building.");

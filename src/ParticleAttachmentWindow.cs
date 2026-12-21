@@ -178,7 +178,6 @@ public sealed class ParticleAttachmentWindow:Window
         if(setups.SelectedItem is not SetupChoice choice)return;
         using var engine=new Engine(source);previewObjects=engine.PreviewObjects(ProjectFolder);previewProject=JsonFiles.Read<AssetProject>(Path.Combine(ProjectFolder,"project.json"));
         scene.Configure(engine,previewObjects,choice.Id);previewSetup=choice.Id;
-        if(previewProject.Records.Any(r=>JsonFiles.Id(r.Id)==choice.Id&&r.GeneratedTopology!=null))scene.UseGeneratedMotionPlayback();
         if(chosen!=null||emitters.SelectedItem is EmitterChoice)RefreshDraft(chosen);
     }
     private void RefreshDraft(ParticleAttachmentOptions? chosen=null)

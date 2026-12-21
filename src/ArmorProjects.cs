@@ -132,7 +132,7 @@ public static class ArmorProjects
     }
     private static List<ArmorDonorRoute> ReadRoutes(Engine e,ClothingTable table)
     {
-        var bodies=MountRiderBodies.Read(e);var result=new List<ArmorDonorRoute>();
+        var bodies=PlayerBodies.Read(e);var result=new List<ArmorDonorRoute>();
         var identities=new Dictionary<uint,List<(int Heritage,int Gender)>>();
         var cg=new CharGen();cg.Unpack(new DatBinReader(Raw(e,0x0E000002)));
         foreach(var heritage in cg.HeritageGroups)foreach(var gender in heritage.Value.Genders)

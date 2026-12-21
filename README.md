@@ -27,7 +27,7 @@ Studio reads source DATs and writes builds to a new folder. Allow enough disk sp
 | Content Patcher | Browse supported content, review record IDs, and build separate DAT sets or shareable content packages. |
 | Structured record workspace | Inspect and export individual DAT records, including world and cell records. Edit supported records in JSON and build them with their original IDs. |
 
-Mounted riders, experimental Zefir flight, and the Riding skill require matching ACE support in game. New server items also need ACE item definitions. Test animation bindings, collision behavior, and effects in the client.
+New server items need matching ACE item definitions. Test animation bindings, collision behavior, and effects in the client.
 
 ## Place armor on a character
 

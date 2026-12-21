@@ -110,32 +110,9 @@ public static class Program
             {
                 using var armorEngine=new Engine(args[1]);var report=ArmorProjectTests.VerifyBuiltProject(armorEngine,args[2],args[3]);JsonFiles.Write(args[4],report);Console.WriteLine("Armor project native build verification passed.");return 0;
             }
-            if(args[0]=="mount-flight-enable"&&args.Length==4)
-            {
-                var report=MountFlightAssets.Enable(args[1],args[2],args[3]);
-                Console.WriteLine($"Flight authoring {(report.Changed?"staged":"already enabled")}: {report.TableCount} alternate tables, {report.SetupCount} setup bindings. Normal tables retained. A matching experimental client/server is required.");return 0;
-            }
-            if(args[0]=="mount-flight-test"&&args.Length is 4 or 5)
-            {
-                var checks=MountFlightAssetTests.Run(args[1],args[2],args[3],args.Length==5?args[4]:null);Console.WriteLine($"FLIGHT ASSET TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="mount-body-test"&&args.Length==4)
-            {
-                var checks=MountBodyTests.Run(args[1],args[2],args[3]);Console.WriteLine($"NATIVE BODY INDEX TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0] is "mount-import-ui-test" or "mount-look-body-ui-test" && args.Length is 4 or 5)
-            {
-                int count=args.Length==5?int.Parse(args[4]):0;
-                var checks=args[0]=="mount-import-ui-test"?MountImportWindow.VerifyRiderSelectors(args[1],args[2],count):MountLooksWindow.VerifyRiderPreview(args[1],args[2],count);
-                JsonFiles.Write(args[3],new{Passed=true,Checks=checks});Console.WriteLine($"MOUNT BODY UI TESTS PASSED: {checks.Count} checks.");return 0;
-            }
             if(args[0]=="animation-project-test"&&args.Length==5)
             {
                 var checks=AnimationFrameDocumentTests.VerifyProject(args[1],args[2],args[3],args[4]);Console.WriteLine($"ANIMATION PROJECT TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="rider-fx-test"&&args.Length==3)
-            {
-                var checks=RiderStartupEffectTests.Run(args[1],args[2]);Console.WriteLine($"NATIVE RIDER EFFECT TESTS PASSED: {checks.Count} checks.");return 0;
             }
             if(args[0]=="animation-externalize"&&args.Length==2)
             {
@@ -144,59 +121,6 @@ public static class Program
             if(args[0]=="animation-frame-test"&&args.Length==3)
             {
                 var checks=AnimationFrameDocumentTests.Run(args[1],args[2]);Console.WriteLine($"ANIMATION FRAME DOCUMENT TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="mount-seat-test"&&args.Length==4)
-            {
-                var checks=MountDirectSeatingTests.Run(args[1],args[2],args[3]);Console.WriteLine($"DIRECT SEAT TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="render-mount-looks"&&args.Length is >=4 and <=9)
-            {
-                string? Optional(int i)=>args.Length>i&&args[i]!="-"?args[i]:null;
-                Console.WriteLine(MountLooksWindow.CaptureForVerification(args[1],args[2],args[3],Optional(4),Optional(5),Optional(6) is { } setup?JsonFiles.Id(setup):null,Optional(7) is { } width?int.Parse(width):1320,Optional(8) is { } height?int.Parse(height):920));return 0;
-            }
-            if(args[0]=="mount-looks-ui-test")
-            {
-                var checks=MountLooksWindow.VerifySwatches();if(args.Length>1)JsonFiles.Write(args[1],new{Passed=true,Checks=checks});Console.WriteLine($"MOUNT LOOK UI TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="mount-look-test"&&args.Length==4)
-            {
-                var checks=MountPaletteVariantTests.Run(args[1],args[2],args[3]);Console.WriteLine($"MOUNT LOOK TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="mount-looks"&&args.Length==3)
-            {
-                foreach(var look in MountPaletteVariants.GetLooks(args[1],args[2]))Console.WriteLine($"{look.BaseProfileKey}/{look.Key}: {look.Name} ({look.NativeSource})");return 0;
-            }
-            if(args[0]=="mount-look-add"&&args.Length==5)
-            {
-                var result=MountPaletteVariants.Add(args[1],args[2],args[3],args[4]);Console.WriteLine($"Staged {result.AddedSetups} mount setups; selected {result.SelectedSetupId}.");foreach(var warning in result.Warnings)Console.WriteLine(warning);return 0;
-            }
-            if(args[0]=="mount-looks-recommended"&&args.Length==3)
-            {
-                var result=MountPaletteVariants.AddRecommended(args[1],args[2]);Console.WriteLine($"Staged {result.AddedSetups} recommended mount setups; selected {result.SelectedSetupId}.");foreach(var warning in result.Warnings)Console.WriteLine(warning);return 0;
-            }
-            if(args[0] is "riding-skill-create" or "riding-skill-enable" && args.Length==3)
-            {
-                if(args[0]=="riding-skill-create")RidingSkills.CreateProject(args[1],args[2],new());
-                else RidingSkills.Enable(args[1],args[2],new());
-                Console.WriteLine($"Riding skill55 staged in {Path.GetFullPath(args[2])}. Build a new DAT folder to apply it.");return 0;
-            }
-            if(args[0]=="riding-skill-test"&&args.Length==3)
-            {
-                var checks=RidingSkillTests.Run(args[1],args[2]);Console.WriteLine($"RIDING SKILL TESTS PASSED: {checks.Count} checks.");return 0;
-            }
-            if(args[0]=="mount-list"&&args.Length==2)
-            {
-                foreach(var profile in MountAssets.Profiles(args[1]))Console.WriteLine($"{profile.Key}: {profile.Name} ({profile.Parts.Count} parts, {profile.Clips.Count} clips)");return 0;
-            }
-            if(args[0]=="mount-import"&&args.Length==5)
-            {
-                var project=MountAssets.Import(args[1],args[2],args[3],args[4]);
-                Console.WriteLine($"Mount project ready: {project.RootId} — {Path.GetFullPath(args[4])}");return 0;
-            }
-            if(args[0]=="mount-test"&&(args.Length==4||args.Length==5&&args[4]=="--no-build"))
-            {
-                var checks=MountAssetTests.Run(args[1],args[2],args[3],args.Length==4);
-                Console.WriteLine($"MOUNT TESTS PASSED: {checks.Count} checks.");return 0;
             }
             if(args[0]=="selftest") { SelfTests.Run(args.Length>1?args[1]:Engine.DefaultDats,args.Length>2?args[2]:Path.Combine(Environment.CurrentDirectory,"selftest"));return 0; }
             if(args[0]=="collision-test"&&args.Length==3)
@@ -321,29 +245,12 @@ public static class Program
         collision-fx-integration-test "DAT folder" "new test folder" [rigid setup ID]
         render-collision "DAT folder" "project folder" "setup ID" "output PNG"
 
-        mount-list "bake.json or mount-index.json"
-        mount-import "DAT folder" "bake.json or mount-index.json" "profile key, rider:body-key or all" "new project folder"
-        mount-test "DAT folder" "bake.json" "new test folder"
-        mount-body-test "DAT folder" "mount-index.json" "new test folder"
-        mount-looks "DAT folder" "mount project folder"
-        mount-look-add "DAT folder" "mount project folder" "base creature key" "look key"
-        mount-looks-recommended "DAT folder" "mount project folder"
-        mount-look-test "DAT folder" "mount project folder" "new test folder"
-        mount-seat-test "DAT folder" "original bake.json" "fitted bake.json"
-        mount-flight-enable "DAT folder" "project folder" zefir
-        mount-flight-test "DAT folder" "enabled project folder" "new test folder"
-        riding-skill-create "DAT folder" "new skill project folder"
-        riding-skill-enable "DAT folder" "existing project folder"
-        riding-skill-test "DAT folder" "new test folder"
         animation-externalize "project folder"
         animation-frame-test "DAT folder" "new test folder"
-        rider-fx-test "DAT folder" "new test folder"
 
         IDs are hexadecimal. Build clones to unused IDs; build-edit edits existing IDs
         in DAT copies. Every build writes a NEW destination. Sources stay read-only.
         Edit project.json, linked animation documents, OBJ files and PNGs, then Build.
-        Body bundles retain their per-body files beside the index. Olthoi riders are excluded.
-        Riding edits the fixed master skill table in DAT copies; it requires matching ACE support.
         New geometry uses setup collision primitives. In-game validation is required.
         """);
 }

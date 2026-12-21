@@ -58,7 +58,6 @@ public static class AnimationFrameDocumentTests
         record.Animation.PartCount++;Reject(()=>AnimationFrameDocuments.Read(folder,record.Animation),"An external track cannot silently change its declared rig topology");record.Animation.PartCount--;
         string relative=record.Animation.FrameDocument!;record.Animation.FrameDocument="../outside.animation.json";Reject(()=>AnimationFrameDocuments.Read(folder,record.Animation),"Linked frame documents cannot escape the project directory");record.Animation.FrameDocument=relative;
         var version=JsonNode.Parse(saved)!;version["Version"]=9;File.WriteAllText(path,version.ToJsonString());Reject(()=>AnimationFrameDocuments.Read(folder,record.Animation),"Unsupported external frame document versions are rejected");File.WriteAllText(path,saved);
-        Reject(()=>AnimationFrameDocuments.Read(folder,record.Animation,true),"Generated mount frames cannot inherit source hooks through an external document");
         var persisted=Path.Combine(folder,"descriptor.json");JsonFiles.Write(persisted,record);var reread=JsonFiles.Read<AssetRecord>(persisted);
         var roundtrip=Copy();RigAnimationEditing.Apply(roundtrip,reread,folder);Check(Engine.Pack(roundtrip).SequenceEqual(Engine.Pack(inline)),"Streamed project JSON preserves the external frame document linkage and native bytes");
         Check(hashes.All(p=>p.Value==Engine.Hash(Path.Combine(source,p.Key))),"All four original DATs remain unchanged");

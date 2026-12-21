@@ -169,7 +169,7 @@ public static class RigAnimationEditing
         }
         if (obj is Animation animation && record.Animation is { } storedClip)
         {
-            var clip=storedClip.FrameDocument==null?storedClip:AnimationFrameDocuments.Read(projectFolder??throw new InvalidDataException("An external animation needs its project folder."),storedClip,record.GeneratedTopology!=null);
+            var clip=storedClip.FrameDocument==null?storedClip:AnimationFrameDocuments.Read(projectFolder??throw new InvalidDataException("An external animation needs its project folder."),storedClip);
             if (clip.PartCount != animation.NumParts) throw new InvalidDataException("Keep animation PartCount unchanged. Changing the bone count requires compatible rigs and hooks, which this editor does not author automatically.");
             if (clip.Frames.Count is < 1 or > 100000) throw new InvalidDataException("Animation must contain 1–100,000 frames.");
             bool hasRoot = clip.Frames[0].Root != null;

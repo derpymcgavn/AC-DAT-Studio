@@ -33,7 +33,7 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     private readonly CheckBox effects=new(){Content="Show FX",IsChecked=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,0,0)};
     private readonly CheckBox collision=new(){Content="Collision",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,0,0),ToolTip="Show native setup spheres/cylinders and active physics-mesh edges. This displays collision geometry; it does not simulate collision responses."};
     private readonly HashSet<string> collisionOverlayKeys=[];
-    private readonly TextBox fps=new(){Text="20",Width=54};
+    private readonly TextBox fps=new(){Text="20",Width=54,ToolTip="Preview animation frames per second"};
     private readonly TextBox movement=new(){Text="0",Width=70};
     private readonly Slider timeline=new(){Minimum=0,Maximum=10,IsSnapToTickEnabled=false,MinWidth=100};
     private readonly TextBlock timeLabel=new(){Width=100,VerticalAlignment=VerticalAlignment.Center};
@@ -65,10 +65,6 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     private Vector3D pan;
     private float previewSpeed;
     private double framesPerSecond=20;
-    private double manualFramesPerSecond=20;
-    private readonly Dictionary<uint,float> generatedRates=[];
-    private readonly Dictionary<uint,uint> generatedCommands=[];
-    private bool generatedMotion;
     private Rect3D initialBounds=new(-0.5,-0.5,-0.5,1,1,1);
     private bool updating,playing=true,disposed;
     private int configuration;
@@ -85,7 +81,6 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     public long SceneRevision {get;private set;}
     public double PlaybackFramesPerSecond=>framesPerSecond;
     public int CurrentAnimationFrame=>FrameAt(currentTime);
-    public bool IsGeneratedMotionPlayback=>generatedMotion&&animation!=null&&generatedRates.ContainsKey(animation.Id);
     public uint? SelectedAnimationId=>animation?.Id;
     public double PreviewTime=>currentTime;
     public bool IsPlaying=>playing;
@@ -129,7 +124,7 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
         sceneSurface.Background=new SolidColorBrush(Color.FromRgb(13,20,32));sceneSurface.CornerRadius=new CornerRadius(10);sceneSurface.Child=viewport;sceneSurface.MinHeight=160;sceneSurface.ClipToBounds=true;root.Children.Add(sceneSurface);
         sceneSurface.SizeChanged+=(_,_)=>Draw();
         timer.Tick+=(_,_)=>Tick();Loaded+=(_,_)=>SetPlaying(playing);Unloaded+=(_,_)=>timer.Stop();
-        timeline.ValueChanged+=(_,_)=>{if(!updating)Try(()=>Seek(timeline.Value));};clips.SelectionChanged+=(_,_)=>{if(updating)return;animation=(clips.SelectedItem as ClipChoice)?.Clip;ApplyGeneratedTiming();poseCache.Clear();Try(()=>Seek(IsGeneratedMotionPlayback?0:currentTime));SetPlaying(playing);};
+        timeline.ValueChanged+=(_,_)=>{if(!updating)Try(()=>Seek(timeline.Value));};clips.SelectionChanged+=(_,_)=>{if(updating)return;animation=(clips.SelectedItem as ClipChoice)?.Clip;ResetAnimationControls();poseCache.Clear();Try(()=>Seek(currentTime));SetPlaying(playing);};
         loop.Checked+=(_,_)=>{if(!updating){poseCache.Clear();Try(()=>Seek(currentTime));}};loop.Unchecked+=(_,_)=>{if(!updating){poseCache.Clear();Try(()=>Seek(currentTime));}};
         effects.Checked+=(_,_)=>Draw();effects.Unchecked+=(_,_)=>Draw();fps.TextChanged+=(_,_)=>UpdatePlaybackOptions();movement.TextChanged+=(_,_)=>UpdatePlaybackOptions();sceneSurface.MouseWheel+=(_,e)=>{zoom=Math.Clamp(zoom*(e.Delta>0?0.85:1.18),0.05,15);Draw();e.Handled=true;};
         collision.Checked+=(_,_)=>Try(RefreshCollisionOverlay);collision.Unchecked+=(_,_)=>Try(RefreshCollisionOverlay);
@@ -155,7 +150,8 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     /// <summary>The caller may dispose engine after this call. Pending edits affect the preview only.</summary>
     public void Configure(Engine engine,IReadOnlyDictionary<uint,DBObj> staged,uint? setupId,uint? soloEmitterId=null,ParticleAttachmentOptions? pending=null,uint? replacedRuntimeHandle=null)
     {
-        ObjectDisposedException.ThrowIf(disposed,this);configuration++;SceneRevision++;DisplayedAssetId=setupId??soloEmitterId;sourceDirectory=engine.Source;this.staged=staged;bindings.Clear();sourceBindings.Clear();sceneOverlays.Clear();collisionOverlayKeys.Clear();collisionDraft=null;showSelectionBound=showSortingBound=false;selectedCollisionSphere=selectedCollisionCylinder=-1;HasPendingAttachment=pending!=null;sprites.Clear();overrides.Clear();originalEmitters.Clear();modelParts.Clear();poseCache.Clear();warnings.Clear();viewport.Children.Clear();renderCache.Clear();setup=null;standaloneMesh=null;setupModel=null;animation=null;currentTime=0;soloMode=!setupId.HasValue;pan=new();generatedMotion=false;generatedRates.Clear();generatedCommands.Clear();framesPerSecond=manualFramesPerSecond;updating=true;fps.IsReadOnly=false;fps.Width=54;fps.Foreground=StudioTheme.Brush("Text");fps.ToolTip="Preview animation frames per second";fps.Text=manualFramesPerSecond.ToString("0.###",CultureInfo.InvariantCulture);updating=false;
+        ObjectDisposedException.ThrowIf(disposed,this);configuration++;SceneRevision++;DisplayedAssetId=setupId??soloEmitterId;sourceDirectory=engine.Source;this.staged=staged;bindings.Clear();sourceBindings.Clear();sceneOverlays.Clear();collisionOverlayKeys.Clear();collisionDraft=null;showSelectionBound=showSortingBound=false;selectedCollisionSphere=selectedCollisionCylinder=-1;HasPendingAttachment=pending!=null;sprites.Clear();overrides.Clear();originalEmitters.Clear();modelParts.Clear();poseCache.Clear();warnings.Clear();viewport.Children.Clear();renderCache.Clear();setup=null;standaloneMesh=null;setupModel=null;animation=null;currentTime=0;soloMode=!setupId.HasValue;pan=new();
+        ResetAnimationControls();
         T? Resolve<T>(uint id)where T:DBObj{if(id==0)return null;if(staged.TryGetValue(id,out var value))return value as T;try{return engine.Read(id) as T;}catch(Exception e)when(e is not OutOfMemoryException){return null;}}
         var clipChoices=new List<ClipChoice>{new(null,"Placement pose")};
         if(setupId.HasValue)
@@ -290,30 +286,12 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
         if(previous.GfxObjId.DataId!=copy.GfxObjId.DataId||previous.HwGfxObjId.DataId!=copy.HwGfxObjId.DataId){using var engine=new Engine(sourceDirectory!);changed=ParticlePreviewAssets.GetSprite(engine,staged,copy);}
         overrides[emitterId]=copy;if(changed!=null)sprites[emitterId]=changed;if(soloMode&&copy.EmitterType==EmitterType.BirthratePerMeter&&previewSpeed==0){updating=true;previewSpeed=1;movement.Text="1";updating=false;}RebuildSimulations();Seek(0);
     }
-    /// <summary>Opt-in only for validated generated mount roots. Retail clips retain hold-at-end semantics.</summary>
-    public bool UseGeneratedMotionPlayback()
+    private void ResetAnimationControls()
     {
-        if(setup==null||!staged.TryGetValue(setup.DefaultMotionTable,out var obj)||obj is not MotionTable table)return false;
-        generatedRates.Clear();generatedCommands.Clear();
-        foreach(var cycle in table.Cycles)
-        {
-            if(cycle.Value.Anims.Count!=1)continue;var segment=cycle.Value.Anims[0];uint id=segment.AnimId;
-            if(segment.LowFrame!=0||!float.IsFinite(segment.Framerate)||segment.Framerate<=0||segment.Framerate>120||!staged.TryGetValue(id,out var value)||value is not Animation clip||clip.NumParts!=setup.Parts.Count||clip.PartFrames.Count<2||segment.HighFrame!=-1&&segment.HighFrame!=clip.PartFrames.Count-1)continue;
-            generatedRates[id]=segment.Framerate;uint command=((uint)cycle.Key&0xffff) switch{3=>0x41000003u,5=>0x45000005u,7=>0x44000007u,_=>0};if(command!=0)generatedCommands[command]=id;
-        }
-        generatedMotion=generatedRates.Count>0;if(!generatedMotion)return false;
-        var choices=clips.Items.Cast<ClipChoice>().Where(c=>c.Clip==null||generatedRates.ContainsKey(c.Clip.Id)).Select(c=>c.Clip!=null&&generatedRates.TryGetValue(c.Clip.Id,out var rate)?new ClipChoice(c.Clip,$"{GeneratedName(c.Clip.Id)} · {c.Clip.PartFrames.Count} frames · {rate:0.###} FPS"):c).ToArray();if(animation!=null&&!generatedRates.ContainsKey(animation.Id))animation=choices.FirstOrDefault(c=>c.Clip?.Id==setup.DefaultAnimation.DataId)?.Clip??choices.FirstOrDefault(c=>c.Clip!=null)?.Clip;updating=true;clips.ItemsSource=choices;clips.SelectedItem=choices.FirstOrDefault(c=>c.Clip?.Id==animation?.Id)??choices[0];updating=false;ApplyGeneratedTiming();poseCache.Clear();Seek(0);SetPlaying(playing);return true;
-    }
-    public bool SelectGeneratedMotion(uint command)
-    {
-        if(!generatedMotion||!generatedCommands.TryGetValue(command,out var id))return false;var choice=clips.Items.Cast<ClipChoice>().FirstOrDefault(c=>c.Clip?.Id==id);if(choice==null)return false;clips.SelectedItem=choice;animation=choice.Clip;ApplyGeneratedTiming();poseCache.Clear();Seek(0);SetPlaying(playing);return true;
-    }
-    private string GeneratedName(uint id)=>generatedCommands.FirstOrDefault(p=>p.Value==id).Key switch{0x41000003=>"Idle",0x45000005=>"Walk",0x44000007=>"Run",_=>"Generated clip"};
-    private void ApplyGeneratedTiming()
-    {
-        bool known=IsGeneratedMotionPlayback;framesPerSecond=known?generatedRates[animation!.Id]:manualFramesPerSecond;updating=true;fps.IsReadOnly=known;fps.Width=known?82:54;fps.Foreground=StudioTheme.Brush(known?"Accent":"Text");fps.Text=framesPerSecond.ToString("0.###",CultureInfo.InvariantCulture);fps.ToolTip=known?"Motion table FPS · generated clip · read only":"Preview animation frames per second";
-        double span=Math.Clamp(Math.Max(10,bindings.Count==0?10:bindings.Max(b=>b.Delay)+5),10,120);
-        if(known){double period=animation!.PartFrames.Count/framesPerSecond;double cycles=Math.Max(1,Math.Ceiling(span/period));if(cycles*period>120)cycles=Math.Max(1,Math.Floor(120/period));span=Math.Min(120,cycles*period);}timeline.Maximum=span;updating=false;
+        updating=true;
+        fps.Text=framesPerSecond.ToString("0.###",CultureInfo.InvariantCulture);
+        timeline.Maximum=Math.Clamp(Math.Max(10,bindings.Count==0?10:bindings.Max(b=>b.Delay)+5),10,120);
+        updating=false;
     }
     public void ClearOverride(uint emitterId)
     {
@@ -345,7 +323,7 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     private void AddSourceClips(Animation[] found)
     {
         var list=clips.Items.Cast<ClipChoice>().ToList();foreach(var a in found)if(list.All(c=>c.Clip?.Id!=a.Id))list.Add(new(a,$"Source clip {a.Id:X8} · {a.PartFrames.Count} frames"));
-        if(animation==null||animation.PartFrames.Count<=1)animation=found.FirstOrDefault()??animation;updating=true;clips.ItemsSource=list;clips.SelectedItem=list.FirstOrDefault(c=>c.Clip==animation)??list[0];updating=false;ApplyGeneratedTiming();poseCache.Clear();Seek(0);
+        if(animation==null||animation.PartFrames.Count<=1)animation=found.FirstOrDefault()??animation;updating=true;clips.ItemsSource=list;clips.SelectedItem=list.FirstOrDefault(c=>c.Clip==animation)??list[0];updating=false;ResetAnimationControls();poseCache.Clear();Seek(0);
     }
     public uint? SelectFirstSourceClipForVerification(){if(setup==null||sourceDirectory==null)return null;var found=ReadSourceClips(sourceDirectory,setup.Parts.Count,1);AddSourceClips(found);return animation?.Id;}
     public void SetPreviewMovement(float metersPerSecond){if(!float.IsFinite(metersPerSecond)||Math.Abs(metersPerSecond)>100)throw new ArgumentOutOfRangeException(nameof(metersPerSecond));updating=true;previewSpeed=metersPerSecond;movement.Text=metersPerSecond.ToString(CultureInfo.InvariantCulture);updating=false;Seek(0);}
@@ -356,16 +334,11 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
         var clip=new Animation{Id=0x0300FFFD,NumParts=1,PartFrames=[new AnimationFrame(1){Frames=[new Frame{Origin=Vector3.Zero,Orientation=Quaternion.Identity}]},new AnimationFrame(1){Frames=[new Frame{Origin=Vector3.UnitX,Orientation=Quaternion.Identity}]}]};
         var script=new PhysicsScript{Id=0x3300FFFD,ScriptData=[new PhysicsScriptData{StartTime=0,Hook=new CreateParticleHook{EmitterInfoId=emitter.Id,EmitterId=7,PartIndex=0,Offset=new Frame{Orientation=Quaternion.Identity}}},new PhysicsScriptData{StartTime=0,Hook=new CreateParticleHook{EmitterInfoId=emitter.Id,EmitterId=8,PartIndex=uint.MaxValue,Offset=new Frame{Orientation=Quaternion.Identity}}}]};
         var objects=new DBObj[]{model,clip,script,emitter}.ToDictionary(o=>o.Id);using var view=new AnimatedParticlePreview();view.Configure(engine,objects,model.Id);Check(view.EmitterCount==2,"Combined control resolves two staged CreateParticle bindings");view.AdvanceForVerification(0.1);Check(view.AnimationFrameCount==2&&view.TotalEmitted>0,"Animated part movement drives distance emission in the combined control");long emitted=view.TotalEmitted;view.AdvanceForVerification(0.1);Check(view.TotalEmitted==emitted,"Scene scrubbing deterministically replays the same animated anchor path");
+        view.AdvanceForVerification(3);
+        Check(view.PlaybackFramesPerSecond==20&&view.CurrentAnimationFrame==1,"Animation previews use manual FPS and hold the clip's final frame");
         clip.Flags|=AnimationFlags.PosFrames;clip.PosFrames=[new Frame{Orientation=Quaternion.Identity},new Frame{Origin=new Vector3(0,2,0),Orientation=Quaternion.CreateFromAxisAngle(Vector3.UnitZ,MathF.PI/2)}];((CreateParticleHook)script.ScriptData[1].Hook).Offset.Origin=Vector3.UnitX;view.Configure(engine,objects,model.Id);Check(Vector3.Distance(view.Anchor(view.bindings[1],0.1).Translation,new Vector3(0,3,0))<0.0001f,"Whole-object anchors include the animation root translation and rotation");
         var pending=new ParticleAttachmentOptions{AttachmentId="owned-test",EmitterId=emitter.Id,PartIndex=0};view.Configure(engine,objects,model.Id,emitter.Id,pending,7);Check(view.EmitterCount==2,"Pending owned edits replace the matching runtime hook without duplicating unrelated bindings");((CreateParticleHook)script.ScriptData[0].Hook).EmitterId=0;view.Configure(engine,objects,model.Id,emitter.Id,pending,0);Check(view.EmitterCount==3,"A zero runtime handle never suppresses unrelated automatic particle hooks");emitter.InitialParticles=10000;emitter.Birthrate=0;view.SetEmitterOverride(emitter.Id,emitter);Check(view.LiveParticleCount>0&&view.LiveParticleCount<=Budget,"The combined control shares one 600-sprite budget across all emitter bindings");Check(view.currentTime==0&&view.bindings.All(b=>b.Simulation!.Elapsed==0),"Live overrides reset model time and all effect clocks together");Check(view.viewport.Children.Count==2,"Model geometry and particle billboards share one depth-tested viewport");return checks;
         void Check(bool passed,string text){if(!passed)throw new InvalidDataException("Combined preview verification failed: "+text);checks.Add(text);}
-    }
-    public static IReadOnlyList<string> VerifyGeneratedMotionPlayback(string source,string projectFolder)
-    {
-        using var engine=new Engine(source);var project=JsonFiles.Read<AssetProject>(Path.Combine(projectFolder,"project.json"));var root=project.Records.First(r=>r.Kind==nameof(Setup)&&r.GeneratedTopology?.ProfileKey=="gromnie");uint id=JsonFiles.Id(root.Id);var objects=engine.PreviewObjects(projectFolder);var rig=(Setup)objects[id];var table=(MotionTable)objects[rig.DefaultMotionTable];var run=table.Cycles.Single(c=>((uint)c.Key&0xffff)==7).Value.Anims.Single();var clip=(Animation)objects[run.AnimId];double period=clip.PartFrames.Count/(double)run.Framerate;var checks=new List<string>();using var view=new AnimatedParticlePreview();view.ConfigureAsset(engine,objects,rig);Check(view.UseGeneratedMotionPlayback(),"Generated setup explicitly enables motion-table playback");Check(view.clips.Items.Cast<ClipChoice>().Count(c=>c.Clip!=null)==3&&view.clips.Items.Cast<ClipChoice>().All(c=>c.Clip==null||view.generatedRates.ContainsKey(c.Clip.Id)),"Generated dropdown offers only the current mount's three motion-table clips");Check(view.SelectGeneratedMotion(0x44000007)&&view.animation?.Id==clip.Id,"Selecting Run chooses the generated motion-table animation");Check(Math.Abs(view.PlaybackFramesPerSecond-run.Framerate)<1e-8&&view.fps.IsReadOnly,"Generated Run uses its exact motion-table FPS instead of the generic20FPS default");view.movement.Text="0.25";Check(Math.Abs(view.PlaybackFramesPerSecond-run.Framerate)<1e-8,"Preview movement edits retain the exact generated cycle rate");view.SetPreviewMovement(0);int expected=Math.Min(5,clip.PartFrames.Count-2);double at=period*2+(expected+.25)/run.Framerate;view.AdvanceForVerification(at);Check(view.CurrentAnimationFrame==expected&&view.CurrentAnimationFrame<clip.PartFrames.Count-1,"A generated gait keeps advancing beyond two full animation cycles");Check(view.FrameAt(at+period)==view.CurrentAnimationFrame&&view.PoseAt(at)[0].Equals(view.PoseAt(at+period)[0]),"Generated anchors repeat at the baked cycle period");view.loop.IsChecked=false;view.AdvanceForVerification(at);Check(view.CurrentAnimationFrame==clip.PartFrames.Count-1,"Disabling looping still holds the generated clip's final frame");view.loop.IsChecked=true;
-        const uint emitterId=0x32FFFFFD;var stagedWithEmitter=objects.ToDictionary(p=>p.Key,p=>p.Value);stagedWithEmitter[emitterId]=new ParticleEmitter{Id=emitterId,EmitterType=EmitterType.BirthratePerSec,ParticleType=ParticleType.Still,Birthrate=.1,MaxParticles=100,Lifespan=10,InitialParticles=1,StartScale=.1f,FinalScale=.1f};view.Configure(engine,stagedWithEmitter,id,emitterId,new ParticleAttachmentOptions{PartIndex=0,EmitterId=emitterId});view.UseGeneratedMotionPlayback();view.SelectGeneratedMotion(0x44000007);view.AdvanceForVerification(at);Check(view.bindings.Count==1&&Math.Abs(view.bindings[0].Simulation!.Elapsed-at)<1e-8&&view.TotalEmitted>at/.1,"Particle time and emission remain continuous across generated gait seams");
-        var ordinary=new Setup{Id=0x0200FFFC,Parts=[0x01000051],DefaultAnimation=0x0300FFFC};var ordinaryClip=new Animation{Id=0x0300FFFC,NumParts=1,PartFrames=[new AnimationFrame(1){Frames=[new Frame{Orientation=Quaternion.Identity}]},new AnimationFrame(1){Frames=[new Frame{Origin=Vector3.UnitX,Orientation=Quaternion.Identity}]}]};var ordinaryObjects=new DBObj[]{ordinary,ordinaryClip}.ToDictionary(o=>o.Id);view.ConfigureAsset(engine,ordinaryObjects,ordinary);view.AdvanceForVerification(3);Check(!view.IsGeneratedMotionPlayback&&view.PlaybackFramesPerSecond==20&&view.CurrentAnimationFrame==1,"Ordinary clips restore manual FPS and retain the existing hold-at-end behavior");return checks;
-        void Check(bool passed,string message){if(!passed)throw new InvalidDataException("Generated playback verification failed: "+message);checks.Add(message);}
     }
     private void RebuildSimulations()
     {
@@ -374,11 +347,11 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
     private void UpdatePlaybackOptions()
     {
         if(updating)return;if(!double.TryParse(fps.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var rate)||!double.IsFinite(rate)||rate<=0||rate>120||!float.TryParse(movement.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var speed)||!float.IsFinite(speed)||Math.Abs(speed)>100){status.Text="Enter FPS from 0 to 120 and preview movement from −100 to 100 m/s. The last valid settings remain active.";return;}
-        framesPerSecond=IsGeneratedMotionPlayback?generatedRates[animation!.Id]:rate;if(!IsGeneratedMotionPlayback)manualFramesPerSecond=rate;previewSpeed=speed;poseCache.Clear();Try(()=>Seek(currentTime));SetPlaying(playing);
+        framesPerSecond=rate;previewSpeed=speed;poseCache.Clear();Try(()=>Seek(currentTime));SetPlaying(playing);
     }
     private int FrameAt(double time)
     {
-        if(animation==null)return 0;int count=animation.PartFrames.Count;if(IsGeneratedMotionPlayback&&loop.IsChecked==true){double cycleFrames=time*framesPerSecond;return (int)(Math.Floor(cycleFrames+1e-8)%count);}int frame=(int)Math.Floor(time*framesPerSecond);return Math.Clamp(frame,0,count-1);
+        if(animation==null)return 0;int frame=(int)Math.Floor(time*framesPerSecond);return Math.Clamp(frame,0,animation.PartFrames.Count-1);
     }
     private Matrix4x4[] PoseAt(double time)
     {
@@ -429,7 +402,6 @@ public sealed class AnimatedParticlePreview:UserControl,IDisposable
         updating=true;if(currentTime>timeline.Maximum)timeline.Maximum=currentTime;timeline.Value=currentTime;updating=false;timeLabel.Text=$"{currentTime:0.00} / {timeline.Maximum:0}s";
         int share=Budget/Math.Max(1,bindings.Count);status.Text=$"{bindings.Count} emitter binding(s) · {LiveParticleCount} live sprites · global preview budget {Budget} ({share} per binding; source limits retained)"+(setup==null?" · emitter only":$" · {(animation==null?"placement pose":$"frame {FrameAt(currentTime)+1}/{animation.PartFrames.Count}")}")+(warnings.Count>0?"\n"+string.Join(" ",warnings.Distinct()):"")+(sprites.Values.Any(s=>s.Image==null)?"\nA sprite image is unavailable; its source solid material or a fallback marker is shown.":"")+(bindings.Count==0?"\nNo CreateParticle binding was found. Choose an emitter or a pending attachment to preview.":"");
         if(bindings.Any(b=>b.Simulation!.IsRateLimited))status.Text+="\nExtreme birth rates use bounded sampling in the preview.";
-        if(IsGeneratedMotionPlayback)status.Text+=$"\nGenerated {GeneratedName(animation!.Id).ToLowerInvariant()} · motion-table rate {framesPerSecond:0.###} FPS"+(loop.IsChecked==true?" · gait repeats continuously inside the scene loop.":" · looping disabled; holds final frame.");
         if(previewSpeed==0&&bindings.Any(b=>(overrides.GetValueOrDefault(b.EmitterId)??originalEmitters[b.EmitterId]).EmitterType==EmitterType.BirthratePerMeter))status.Text+="\nDistance emission needs a moving animated anchor or a nonzero preview movement speed.";
         ToolTip=string.Join("\n",sprites.Select(s=>$"{s.Key:X8}: {s.Value.Description}"));
     }

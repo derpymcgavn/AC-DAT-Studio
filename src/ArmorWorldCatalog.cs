@@ -48,7 +48,7 @@ internal static class ArmorWorldCatalog
     internal static ClothingTable? GetClothing(Engine engine,ArmorWorldEntry entry)
         => entry.ClothingId >> 24==0x10&&Exists(engine,entry.ClothingId)?engine.Read(entry.ClothingId) as ClothingTable:null;
 
-    internal static IReadOnlyList<MountRiderBody> WornBodies(ClothingTable? table,IReadOnlyList<MountRiderBody> bodies)
+    internal static IReadOnlyList<PlayerBody> WornBodies(ClothingTable? table,IReadOnlyList<PlayerBody> bodies)
     {
         if(table==null)return [];
         var setups=table.ClothingBaseEffects.Where(pair=>pair.Value.CloObjectEffects.Count>0).Select(pair=>pair.Key.DataId).ToHashSet();

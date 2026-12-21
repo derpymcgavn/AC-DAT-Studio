@@ -191,7 +191,8 @@ public sealed class ParticleEditorWindow:Window
                 if(!bound)pending=new(){EmitterId=emitter,PartIndex=(anchorChoice.SelectedItem as AnchorOption)?.Part??-1};
             }
         }
-        scene.Configure(engine,staged,setup,emitter,pending,replace);if(setup.HasValue&&project.Records.Any(r=>JsonFiles.Id(r.Id)==setup.Value&&r.GeneratedTopology!=null))scene.UseGeneratedMotionPlayback();scene.SetEmitterOverride(emitter,active!);
+        scene.Configure(engine,staged,setup,emitter,pending,replace);
+        scene.SetEmitterOverride(emitter,active!);
     }
     private void SaveProject()
     {

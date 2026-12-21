@@ -126,8 +126,7 @@ public sealed class CollisionWindow:Window
     private void ShowSavedModel()
     {
         if(engine==null||snapshot==null)return;scene.ConfigureAsset(engine,objects,objects[snapshot.SetupId]);
-        var record=JsonFiles.Read<AssetProject>(Path.Combine(ProjectFolder,"project.json")).Records.FirstOrDefault(r=>JsonFiles.Id(r.Id)==snapshot.SetupId);
-        if(record?.GeneratedTopology!=null)scene.UseGeneratedMotionPlayback();Overlay();
+        Overlay();
     }
     private void FillEntries(string? kind=null,int index=0)
     {

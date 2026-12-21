@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace ACAssetTool;
 
@@ -20,7 +19,6 @@ public sealed class AssetProject
     public List<string> RootIds { get; set; } = [];
     public string Database { get; set; } = "client_portal.dat";
     public bool RecordWorkspace { get; set; }
-    public RidingSkillEdit? RidingSkill { get; set; }
     public string? GuidedUndoFile { get; set; }
     public Dictionary<string, string> SourceHashes { get; set; } = [];
     public List<AssetRecord> Records { get; set; } = [];

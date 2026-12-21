@@ -19,7 +19,7 @@ public sealed class MainWindow:Window
 {
     private sealed record CatalogKind(string Key,string Label){public override string ToString()=>Label;}
     private sealed class ProjectUiIndex{public bool RecordWorkspace{get;set;}public string RootId{get;set;}="";public List<string> RootIds{get;set;}=[];public List<ProjectUiRecord> Records{get;set;}=[];}
-    private sealed class ProjectUiRecord{public string Id{get;set;}="";public string Kind{get;set;}="";public PaletteEdit? Palette{get;set;}public GeneratedTopologyEdit? GeneratedTopology{get;set;}}
+    private sealed class ProjectUiRecord{public string Id{get;set;}="";public PaletteEdit? Palette{get;set;}}
     private static readonly CatalogKind[] CatalogKinds=[new("setup","Setups & models"),new("clothing","Clothing"),new("mesh","Rigid meshes"),new("texture","Texture images"),new("material","Materials"),new("palette","Color palettes"),new("paletteset","Palette sets"),new("animation","Animation clips"),new("motion","Motion tables"),new("skill","Skill table"),new("particle","Particle emitters"),new("fx-script","Effect scripts"),new("fx-table","Effect tables"),new("all","All portal records"),new("all-cell","World / cell records"),new("all-local","Language records"),new("all-highres","High-res records")];
     private readonly TextBox source=new(){Text=Engine.DefaultDats,IsReadOnly=true};
     private readonly TextBox project=new(){IsReadOnly=true};
@@ -62,7 +62,6 @@ public sealed class MainWindow:Window
     private DBObj? lastVisualAsset;
     private IReadOnlyDictionary<uint,DBObj>? projectObjects;
     private IReadOnlyDictionary<uint,DBObj> shownObjects=new Dictionary<uint,DBObj>();
-    private HashSet<uint> generatedSetups=[];
     private Dictionary<string,PaletteEdit> cachedProjectPalettes=new(StringComparer.OrdinalIgnoreCase);
     private bool recordWorkspace;
     private uint[] projectRootIds=[];
@@ -110,7 +109,7 @@ public sealed class MainWindow:Window
     private FrameworkElement CreateTexturePanel(){var p=new DockPanel{Margin=new Thickness(8)};var hint=Help("Selected source image. Export its asset graph to edit PNGs and linked material variants.");DockPanel.SetDock(hint,Dock.Top);p.Children.Add(hint);p.Children.Add(new ScrollViewer{Content=texturePreview,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});return p;}
     private FrameworkElement CreateGuidedTools()
     {
-        var p=new StackPanel{Margin=new Thickness(9)};p.Children.Add(Heading("Create & customize"));p.Children.Add(Help("Choose a source template in the library, then use a guide. Your scene stays in view."));Card("Content Patcher","Choose items with previews, review their IDs and build a shareable DAT pack.",("Browse content",OpenContentPatcher));Card("Import a model","Replace one rigid setup part with a Wavefront OBJ and its PNG textures.",("OBJ → setup",()=>OpenGuided("obj")));Card("Armor Builder","Fit an OBJ or Meshy ZIP to one native body, assign rigid pieces and check movement.",("Build armor",OpenArmorBuilder),("Place armor",OpenArmorPlacement));Card("Item Painter","Paint the selected setup or rigid mesh in 3D and save editable layers.",("Paint item",OpenItemPainter));Card("Attach an accessory","Add an OBJ, existing AC mesh or setup part. It follows the selected body part.",("Attach accessory",()=>OpenGuided("attach")));Card("Collision fitting","See native collision over the model. Fit spheres, cylinders or capsules, or resize a rigid model to an existing shape.",("Match model & collision",OpenCollisionEditor));Card("Retexture clothing","Preview PNG changes, body variants and dye-compatible colors.",("Clothing textures",()=>OpenGuided("clothing")));Card("Native palette adapter","Assign PNG regions to Amuli coat color bands and preview Pal / Shade choices.",("Adapt texture to palettes",OpenPaletteAdapter));Card("Particle effects","Tune emitters live or attach default-script FX to a setup.",("Edit emitter",OpenParticleEditor),("Attach FX",OpenParticleAttachment),("Scene window",OpenParticleScene));Card("Mounted rider assets","Import sampled Gromnie Grand Prix rider poses and native mounts into a separate project.",("Import mount profiles",OpenMountImport),("Mount colors",OpenMountLooks));Card("Zefir flight","Prepare flight motions and a separate supported client copy for the matching experimental ACE server.",("Prepare flight",OpenMountFlight));Card("Keyframe animation","Pose rigid parts on a timeline, save your keys, and bake a native animation.",("Open keyframe editor",OpenKeyframes));Card("Riding skill","Add Riding to the actual DAT skill table. Set its attribute divisor and training costs.",("Configure Riding",OpenRidingSkill));var binding=new StackPanel();binding.Children.Add(Help("Animation clips need a setup with the same rigid-part count. The current setup is used automatically."));var row=new WrapPanel();row.Children.Add(clipSetup);row.Children.Add(Button("Bind setup",BindSetup));binding.Children.Add(row);p.Children.Add(new Expander{Header="Animation binding",Content=binding,IsExpanded=false,Margin=new Thickness(0,8,0,0)});p.Children.Add(new Expander{Header="Capabilities & preview limits",Content=Help("Meshes, textures, palettes, clothing, rigs, clips and structured record edits are available. Rigs retain compatible part counts. The scene approximates stored animation and particles; collision responses, non-particle hooks and exact rendering need client testing."),Margin=new Thickness(0,7,0,0)});return new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var p=new StackPanel{Margin=new Thickness(9)};p.Children.Add(Heading("Create & customize"));p.Children.Add(Help("Choose a source template in the library, then use a guide. Your scene stays in view."));Card("Content Patcher","Choose items with previews, review their IDs and build a shareable DAT pack.",("Browse content",OpenContentPatcher));Card("Import a model","Replace one rigid setup part with a Wavefront OBJ and its PNG textures.",("OBJ → setup",()=>OpenGuided("obj")));Card("Armor Builder","Fit an OBJ or Meshy ZIP to one native body, assign rigid pieces and check movement.",("Build armor",OpenArmorBuilder),("Place armor",OpenArmorPlacement));Card("Item Painter","Paint the selected setup or rigid mesh in 3D and save editable layers.",("Paint item",OpenItemPainter));Card("Attach an accessory","Add an OBJ, existing AC mesh or setup part. It follows the selected body part.",("Attach accessory",()=>OpenGuided("attach")));Card("Collision fitting","See native collision over the model. Fit spheres, cylinders or capsules, or resize a rigid model to an existing shape.",("Match model & collision",OpenCollisionEditor));Card("Retexture clothing","Preview PNG changes, body variants and dye-compatible colors.",("Clothing textures",()=>OpenGuided("clothing")));Card("Native palette adapter","Assign PNG regions to Amuli coat color bands and preview Pal / Shade choices.",("Adapt texture to palettes",OpenPaletteAdapter));Card("Particle effects","Tune emitters live or attach default-script FX to a setup.",("Edit emitter",OpenParticleEditor),("Attach FX",OpenParticleAttachment),("Scene window",OpenParticleScene));Card("Keyframe animation","Pose rigid parts on a timeline, save your keys, and bake a native animation.",("Open keyframe editor",OpenKeyframes));var binding=new StackPanel();binding.Children.Add(Help("Animation clips need a setup with the same rigid-part count. The current setup is used automatically."));var row=new WrapPanel();row.Children.Add(clipSetup);row.Children.Add(Button("Bind setup",BindSetup));binding.Children.Add(row);p.Children.Add(new Expander{Header="Animation binding",Content=binding,IsExpanded=false,Margin=new Thickness(0,8,0,0)});p.Children.Add(new Expander{Header="Capabilities & preview limits",Content=Help("Meshes, textures, palettes, clothing, rigs, clips and structured record edits are available. Rigs retain compatible part counts. The scene approximates stored animation and particles; collision responses, non-particle hooks and exact rendering need client testing."),Margin=new Thickness(0,7,0,0)});return new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         void Card(string title,string text,params (string Label,Func<Task> Run)[] commands){var card=new StackPanel();card.Children.Add(new TextBlock{Text=title,FontSize=14,FontWeight=FontWeights.SemiBold});card.Children.Add(Help(text));var buttons=new WrapPanel{Margin=new Thickness(0,6,0,0)};foreach(var c in commands)buttons.Children.Add(Button(c.Label,c.Run));card.Children.Add(buttons);p.Children.Add(new Border{Child=card,Padding=new Thickness(11),Margin=new Thickness(0,9,0,0),Background=StudioTheme.Brush("PanelRaised"),BorderBrush=StudioTheme.Brush("Border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8)});}
     }
     private static TextBlock Heading(string text)=>new(){Text=text,FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)};
@@ -161,7 +160,7 @@ public sealed class MainWindow:Window
     }
     private void SetScene(Engine engine,DBObj asset,IReadOnlyDictionary<uint,DBObj> staged,string origin,uint? binding=null)
     {
-        renderer.ConfigureAsset(engine,staged,asset,binding);if(!renderer.HasVisualAsset)return;if(renderer.DisplayedSetupId is uint root&&generatedSetups.Contains(root))renderer.UseGeneratedMotionPlayback();lastVisualId=asset.Id;lastVisualAsset=asset;shownObjects=staged;currentSetupId=renderer.DisplayedSetupId;if(currentSetupId.HasValue)clipSetup.Text=JsonFiles.Hex(currentSetupId.Value);sceneOrigin.Text=origin;
+        renderer.ConfigureAsset(engine,staged,asset,binding);if(!renderer.HasVisualAsset)return;lastVisualId=asset.Id;lastVisualAsset=asset;shownObjects=staged;currentSetupId=renderer.DisplayedSetupId;if(currentSetupId.HasValue)clipSetup.Text=JsonFiles.Hex(currentSetupId.Value);sceneOrigin.Text=origin;
         sceneTitle.Text=asset switch{Setup=>"Setup",ClothingTable=>"Clothing",GfxObj=>"Rigid mesh",Animation=>"Animation",ParticleEmitter=>"Particle scene",_=>"Scene preview"};sceneCaption.Text=$"{asset.Id:X8}"+(currentSetupId.HasValue&&currentSetupId!=asset.Id?$" · Setup {currentSetupId:X8}":"")+(origin=="SOURCE"?" · Read-only source DATs":" · Editable project preview");renderer.SetPlaying(true);
     }
     private async Task PreviewProject()
@@ -170,23 +169,12 @@ public sealed class MainWindow:Window
     }
     private async Task RefreshProjectPreview()
     {
-        if(string.IsNullOrWhiteSpace(project.Text)||!File.Exists(Path.Combine(project.Text,"project.json")))return;int generation=++previewGeneration;var folder=project.Text;var path=source.Text;IReadOnlyDictionary<uint,DBObj>? objects=null;var metadata=(RecordWorkspace:false,Generated:new HashSet<uint>(),Palettes:new Dictionary<string,PaletteEdit>(),Roots:Array.Empty<uint>());
-        await Busy(()=>{metadata=ReadProjectMetadata(Path.Combine(folder,"project.json"));if(!metadata.RecordWorkspace){using var e=new Engine(path);objects=e.PreviewObjects(folder);}});if(workspaceDisposed||generation!=previewGeneration||project.Text!=folder)return;generatedSetups=metadata.Generated;cachedProjectPalettes=metadata.Palettes;recordWorkspace=metadata.RecordWorkspace;projectRootIds=metadata.Roots;projectObjects=objects;
+        if(string.IsNullOrWhiteSpace(project.Text)||!File.Exists(Path.Combine(project.Text,"project.json")))return;int generation=++previewGeneration;var folder=project.Text;var path=source.Text;IReadOnlyDictionary<uint,DBObj>? objects=null;var metadata=(RecordWorkspace:false,Palettes:new Dictionary<string,PaletteEdit>(),Roots:Array.Empty<uint>());
+        await Busy(()=>{metadata=ReadProjectMetadata(Path.Combine(folder,"project.json"));if(!metadata.RecordWorkspace){using var e=new Engine(path);objects=e.PreviewObjects(folder);}});if(workspaceDisposed||generation!=previewGeneration||project.Text!=folder)return;cachedProjectPalettes=metadata.Palettes;recordWorkspace=metadata.RecordWorkspace;projectRootIds=metadata.Roots;projectObjects=objects;
         if(recordWorkspace){sceneOrigin.Text="SCENE RETAINED";sceneCaption.Text=renderer.HasVisualAsset?$"{lastVisualId:X8} · Structured record workspace open; previous asset scene retained.":"Structured record workspace · choose a source model to preview alongside the documents.";Log("Structured record documents ready · previous 3D scene retained.");return;}
         var declaredRoot=projectRootIds.Select(id=>objects!.GetValueOrDefault(id)).FirstOrDefault(Visual);var asset=preferredProjectAsset.HasValue&&objects!.TryGetValue(preferredProjectAsset.Value,out var preferred)&&Visual(preferred)?preferred:lastVisualId.HasValue&&projectRootIds.Contains(lastVisualId.Value)&&objects!.TryGetValue(lastVisualId.Value,out var existingRoot)&&Visual(existingRoot)?existingRoot:declaredRoot??(lastVisualId.HasValue&&objects!.TryGetValue(lastVisualId.Value,out var previous)&&Visual(previous)?previous:null)??objects!.Values.FirstOrDefault(o=>o is Setup)??objects.Values.FirstOrDefault(o=>o is ClothingTable)??objects.Values.FirstOrDefault(Visual)??lastVisualAsset;if(asset==null)return;using var engine=new Engine(path);SetScene(engine,asset,objects!,"PROJECT",currentSetupId);
     }
     private async Task BindSetup(){if(string.IsNullOrWhiteSpace(clipSetup.Text))throw new InvalidDataException("Choose a compatible setup ID.");currentSetupId=JsonFiles.Id(clipSetup.Text);await ShowSelection();}
-    private async Task OpenMountLooks()
-    {
-        if(generatedSetups.Count==0||!File.Exists(Path.Combine(project.Text,"project.json")))
-        {
-            await OpenMountImport();if(generatedSetups.Count==0)return;
-        }
-        else if(!SaveBeforeSwitch())return;
-        var guide=new MountLooksWindow(source.Text,project.Text){Owner=this};guide.ShowDialog();
-        preferredProjectAsset=guide.SelectedSetupId;await LoadProjectDocuments();
-        Log("Mount looks loaded into the project preview. Build DAT copies to use the staged colors in game.");
-    }
     private Task OpenKeyframes()
     {
         if (currentSetupId.HasValue && shownObjects.ContainsKey(currentSetupId.Value)
@@ -304,29 +292,6 @@ public sealed class MainWindow:Window
         }
         finally{renderer.SetPlaying(true);}
     }
-    private async Task OpenRidingSkill()
-    {
-        if(!SaveBeforeSwitch())return;
-        var guide=new RidingSkillWindow(source.Text,File.Exists(Path.Combine(project.Text,"project.json"))?project.Text:null){Owner=this};
-        if(guide.ShowDialog()!=true||guide.ProjectFolder==null)return;
-        project.Text=guide.ProjectFolder;var definition=JsonFiles.Read<AssetProject>(Path.Combine(project.Text,"project.json"));
-        buildMode.SelectedIndex=definition.RecordWorkspace?1:0;
-        await LoadProjectDocuments();tabs.SelectedItem=projectTab;Log("Riding staged in the project. Build DAT copies to write the actual skill table.");
-    }
-    private async Task OpenMountFlight()
-    {
-        if(!SaveBeforeSwitch())return;
-        var guide=new MountFlightWindow(source.Text,File.Exists(Path.Combine(project.Text,"project.json"))?project.Text:null){Owner=this};
-        if(guide.ShowDialog()!=true||guide.ProjectFolder==null)return;
-        project.Text=guide.ProjectFolder;await LoadProjectDocuments();tabs.SelectedItem=projectTab;
-        Log("Zefir flight motions are staged. Build DAT copies and use the matching flight client and ACE server.");
-    }
-    private async Task OpenMountImport()
-    {
-        if(!SaveBeforeSwitch())return;renderer.Pause();var guide=new MountImportWindow(source.Text,project.Text){Owner=this};
-        try{if(guide.ShowDialog()!=true||guide.ProjectFolder==null)return;project.Text=guide.ProjectFolder;preferredProjectAsset=guide.SelectedSetupId;buildMode.SelectedIndex=0;await LoadProjectDocuments();tabs.SelectedItem=projectTab;Log("New mount project loaded. Review its baked animations, then Build DAT copies.");}
-        finally{renderer.SetPlaying(true);}
-    }
     private async Task OpenGuided(string mode)
     {
         if(editor.Text!=loadedText)SaveCurrentDocument();renderer.Pause();uint? selected=catalog.SelectedItem is string id?JsonFiles.Id(id):null;var guide=new GuidedAssetWindow(source.Text,project.Text,selected,mode){Owner=this};guide.ShowDialog();if(!string.IsNullOrWhiteSpace(guide.ProjectFolder)&&File.Exists(Path.Combine(guide.ProjectFolder,"project.json"))){project.Text=guide.ProjectFolder;preferredProjectAsset=guide.SelectedAssetId;await LoadProjectDocuments();Log("Guided changes loaded into the permanent project preview.");}
@@ -376,30 +341,39 @@ public sealed class MainWindow:Window
     }
     private async Task LoadProjectDocuments()
     {
-        var root=Path.GetFullPath(project.Text);var choices=ProjectDocumentChoices(root);settingDocument=true;documents.ItemsSource=choices.Files;documents.SelectedItem=choices.Default;settingDocument=false;cachedProjectPalettes.Clear();paletteChoice.ItemsSource=Array.Empty<string>();swatches.Children.Clear();await LoadDocument(choices.Default);projectStatus.Text=Path.GetFileName(root)+" · Project workspace";projectStatus.ToolTip=root;await RefreshProjectPreview();RefreshPaletteChoices();
+        var root=Path.GetFullPath(project.Text);
+        var choices=ProjectDocumentChoices(root);
+        settingDocument=true;documents.ItemsSource=choices;documents.SelectedItem="project.json";settingDocument=false;
+        cachedProjectPalettes.Clear();paletteChoice.ItemsSource=Array.Empty<string>();swatches.Children.Clear();
+        await LoadDocument("project.json");projectStatus.Text=Path.GetFileName(root)+" · Project workspace";projectStatus.ToolTip=root;
+        await RefreshProjectPreview();RefreshPaletteChoices();
     }
-    private static (string[] Files,string Default) ProjectDocumentChoices(string root)
+    private static string[] ProjectDocumentChoices(string root)
     {
-        var main=Path.Combine(root,"project.json");if(!File.Exists(main))throw new FileNotFoundException("This folder has no project.json.");var files=new List<string>{"project.json"};var summary=Path.Combine(root,"mount-source.json");bool generatedSummary=false;if(File.Exists(summary)){files.Add("mount-source.json");if(new FileInfo(summary).Length<2*1024*1024){using var json=JsonDocument.Parse(File.ReadAllText(summary));generatedSummary=json.RootElement.TryGetProperty("Profiles",out var profiles)&&profiles.ValueKind==JsonValueKind.Array&&profiles.GetArrayLength()>0&&json.RootElement.TryGetProperty("PoseSourceHashes",out _);}}files.AddRange(Directory.EnumerateFiles(root,"*.record.json",SearchOption.AllDirectories).Concat(Directory.EnumerateFiles(root,"*.animation.json",SearchOption.AllDirectories)).Select(p=>Path.GetRelativePath(root,p)).Order());return(files.ToArray(),generatedSummary?"mount-source.json":"project.json");
+        if(!File.Exists(Path.Combine(root,"project.json")))throw new FileNotFoundException("This folder has no project.json.");
+        var files=Directory.EnumerateFiles(root,"*.record.json",SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(root,"*.animation.json",SearchOption.AllDirectories))
+            .Select(path=>Path.GetRelativePath(root,path)).Order();
+        return ["project.json", ..files];
     }
-    private static (bool RecordWorkspace,HashSet<uint> Generated,Dictionary<string,PaletteEdit> Palettes,uint[] Roots) ReadProjectMetadata(string file)
+    private static (bool RecordWorkspace,Dictionary<string,PaletteEdit> Palettes,uint[] Roots) ReadProjectMetadata(string file)
     {
-        using var stream=File.OpenRead(file);var metadata=JsonSerializer.Deserialize<ProjectUiIndex>(stream,JsonFiles.Options)??throw new InvalidDataException("Empty project metadata.");return(metadata.RecordWorkspace,metadata.Records.Where(r=>r.Kind==nameof(Setup)&&r.GeneratedTopology!=null).Select(r=>JsonFiles.Id(r.Id)).ToHashSet(),metadata.Records.Where(r=>r.Palette!=null).ToDictionary(r=>r.Id,r=>new PaletteEdit{Colors=r.Palette!.Colors.ToList(),PreviewFile=r.Palette.PreviewFile},StringComparer.OrdinalIgnoreCase),(metadata.RootIds.Count>0?metadata.RootIds:new List<string>{metadata.RootId}).Where(id=>!string.IsNullOrWhiteSpace(id)).Select(JsonFiles.Id).ToArray());
+        using var stream=File.OpenRead(file);var metadata=JsonSerializer.Deserialize<ProjectUiIndex>(stream,JsonFiles.Options)??throw new InvalidDataException("Empty project metadata.");return(metadata.RecordWorkspace,metadata.Records.Where(r=>r.Palette!=null).ToDictionary(r=>r.Id,r=>new PaletteEdit{Colors=r.Palette!.Colors.ToList(),PreviewFile=r.Palette.PreviewFile},StringComparer.OrdinalIgnoreCase),(metadata.RootIds.Count>0?metadata.RootIds:new List<string>{metadata.RootId}).Where(id=>!string.IsNullOrWhiteSpace(id)).Select(JsonFiles.Id).ToArray());
     }
     private bool SaveBeforeSwitch()
     {
         if(editor.Text==loadedText)return true;var answer=unsavedDecision?.Invoke()??MessageBox.Show(this,"Save the current document before changing projects?","Unsaved project edits",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);if(answer==MessageBoxResult.Cancel)return false;if(answer==MessageBoxResult.Yes)SaveCurrentDocument();return true;
     }
     private async Task ChangeDocument(string name){if(activeDocument==name)return;if(!SaveBeforeSwitch()){settingDocument=true;documents.SelectedItem=activeDocument;settingDocument=false;return;}await LoadDocument(name);}
-    private Task LoadDocument(string name){var path=Engine.SafePath(Path.GetFullPath(project.Text),name);var text=File.ReadAllText(path);JsonNode.Parse(text);settingDocument=true;activeDocument=name;editor.IsReadOnly=name=="mount-source.json";editor.Text=loadedText=text;loadedFileHash=Engine.Hash(path);settingDocument=false;UpdateDirty();return Task.CompletedTask;}
+    private Task LoadDocument(string name){var path=Engine.SafePath(Path.GetFullPath(project.Text),name);var text=File.ReadAllText(path);JsonNode.Parse(text);settingDocument=true;activeDocument=name;editor.Text=loadedText=text;loadedFileHash=Engine.Hash(path);settingDocument=false;UpdateDirty();return Task.CompletedTask;}
     private Task ReloadEditor(){if(!SaveBeforeSwitch())return Task.CompletedTask;return LoadDocument(activeDocument.Length==0?"project.json":activeDocument);}
     private Task ValidateEditor(){JsonNode.Parse(editor.Text);Log($"JSON syntax valid: {activeDocument}. Build checks references and serialization.");return Task.CompletedTask;}
     private async Task SaveEditor(){SaveCurrentDocument();await RefreshProjectPreview();RefreshPaletteChoices();}
     private void SaveCurrentDocument()
     {
-        if(activeDocument.Length==0)throw new InvalidOperationException("Open a project document first.");if(editor.IsReadOnly){Log("Mount summary is read only. Select project.json for advanced edits.");return;}JsonNode.Parse(editor.Text);var path=Engine.SafePath(Path.GetFullPath(project.Text),activeDocument);if(File.Exists(path)&&Engine.Hash(path)!=loadedFileHash)throw new IOException("This document changed outside Studio. Copy your edits before reloading to avoid overwriting external changes.");var backup=path+".bak";if(File.Exists(path)&&!File.Exists(backup))File.Copy(path,backup);var temp=path+".save-"+Guid.NewGuid().ToString("N");File.WriteAllText(temp,editor.Text);File.Move(temp,path,true);loadedText=editor.Text;loadedFileHash=Engine.Hash(path);UpdateDirty();Log($"Saved {activeDocument}");
+        if(activeDocument.Length==0)throw new InvalidOperationException("Open a project document first.");JsonNode.Parse(editor.Text);var path=Engine.SafePath(Path.GetFullPath(project.Text),activeDocument);if(File.Exists(path)&&Engine.Hash(path)!=loadedFileHash)throw new IOException("This document changed outside Studio. Copy your edits before reloading to avoid overwriting external changes.");var backup=path+".bak";if(File.Exists(path)&&!File.Exists(backup))File.Copy(path,backup);var temp=path+".save-"+Guid.NewGuid().ToString("N");File.WriteAllText(temp,editor.Text);File.Move(temp,path,true);loadedText=editor.Text;loadedFileHash=Engine.Hash(path);UpdateDirty();Log($"Saved {activeDocument}");
     }
-    private void UpdateDirty()=>editStatus.Text=activeDocument.Length==0?"No project document open":editor.IsReadOnly?"Mount profile summary · read only":editor.Text==loadedText?"All document changes saved":"Unsaved document changes";
+    private void UpdateDirty()=>editStatus.Text=activeDocument.Length==0?"No project document open":editor.Text==loadedText?"All document changes saved":"Unsaved document changes";
     private JsonObject ProjectForPalette(){var text=activeDocument=="project.json"?editor.Text:File.ReadAllText(Path.Combine(project.Text,"project.json"));return JsonNode.Parse(text)?.AsObject()??throw new InvalidDataException("Project JSON must be an object.");}
     private void RefreshPaletteChoices(){if(activeDocument=="project.json"&&editor.Text!=loadedText){var draft=JsonSerializer.Deserialize<ProjectUiIndex>(editor.Text,JsonFiles.Options)??throw new InvalidDataException("Empty project draft.");cachedProjectPalettes=draft.Records.Where(r=>r.Palette!=null).ToDictionary(r=>r.Id,r=>r.Palette!,StringComparer.OrdinalIgnoreCase);}var list=cachedProjectPalettes.Keys.ToArray();paletteChoice.ItemsSource=list;if(list.Length>0)paletteChoice.SelectedIndex=0;else{swatches.Children.Clear();paletteCaption.Text="No editable palettes in this project. Export a palette or an asset that uses one.";}}
     private void ShowProjectPalette(string id){try{var colors=cachedProjectPalettes[id].Colors.ToArray();paletteId=id;paletteIndex=0;DrawPalette(colors,true);paletteCaption.Text=$"Project palette {id} · {colors.Length} indexed colors. Select a swatch and apply. Save project colors to retain the edits.";}catch(Exception e){Log(e.Message);}}
@@ -427,7 +401,7 @@ public sealed class MainWindow:Window
     {
         var window=new MainWindow{captureMode=true};window.source.Text=dats;using var engine=new Engine(dats);window.allIds=engine.List("setup").Order().Select(JsonFiles.Hex).ToArray();window.ApplyFilter();window.catalog.SelectedItem=JsonFiles.Hex(setupId);IReadOnlyDictionary<uint,DBObj> objects=new Dictionary<uint,DBObj>();string origin="SOURCE";
         if(projectFolder!=null){window.project.Text=projectFolder;window.preferredProjectAsset=setupId;CompleteUiVerification(window.LoadProjectDocuments,window.Dispatcher);objects=window.projectObjects??objects;origin="PROJECT";}
-        var asset=objects.GetValueOrDefault(setupId)??engine.Read(setupId);window.SetScene(engine,asset,objects,origin);window.details.Text=objects.ContainsKey(setupId)?RecordCodec.Export(asset):engine.Inspect("client_portal.dat",setupId);window.tabs.SelectedItem=guidedTools?window.toolsTab:window.inspectorTab;if(window.renderer.IsGeneratedMotionPlayback)window.renderer.SelectGeneratedMotion(0x44000007);else window.renderer.SelectFirstSourceClipForVerification();var content=(FrameworkElement)window.Content;window.Content=null;var surface=new Border{Child=content,Width=width,Height=height};StudioTheme.ApplyTo(surface);surface.Background=StudioTheme.Brush("WindowBg");window.ApplyResponsiveColumns(width);surface.Measure(new Size(width,height));surface.Arrange(new Rect(0,0,width,height));surface.UpdateLayout();window.renderer.AdvanceForVerification(1.5);surface.UpdateLayout();var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(outputPng))encoder.Save(stream);window.DisposeWorkspace();
+        var asset=objects.GetValueOrDefault(setupId)??engine.Read(setupId);window.SetScene(engine,asset,objects,origin);window.details.Text=objects.ContainsKey(setupId)?RecordCodec.Export(asset):engine.Inspect("client_portal.dat",setupId);window.tabs.SelectedItem=guidedTools?window.toolsTab:window.inspectorTab;window.renderer.SelectFirstSourceClipForVerification();var content=(FrameworkElement)window.Content;window.Content=null;var surface=new Border{Child=content,Width=width,Height=height};StudioTheme.ApplyTo(surface);surface.Background=StudioTheme.Brush("WindowBg");window.ApplyResponsiveColumns(width);surface.Measure(new Size(width,height));surface.Arrange(new Rect(0,0,width,height));surface.UpdateLayout();window.renderer.AdvanceForVerification(1.5);surface.UpdateLayout();var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(outputPng))encoder.Save(stream);window.DisposeWorkspace();
     }
     public static IReadOnlyList<string> VerifyWorkspace(string dats)
     {
@@ -447,10 +421,6 @@ public sealed class MainWindow:Window
     private static void CompleteUiVerification(Func<Task> action,Dispatcher dispatcher)
     {
         var previous=SynchronizationContext.Current;SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));try{var task=action();if(!task.IsCompleted){var frame=new DispatcherFrame();task.GetAwaiter().OnCompleted(()=>frame.Continue=false);Dispatcher.PushFrame(frame);}task.GetAwaiter().GetResult();}finally{SynchronizationContext.SetSynchronizationContext(previous);}
-    }
-    public static string VerifyLargeProjectOpen(string dats,string folder)
-    {
-        var window=new MainWindow{captureMode=true};window.source.Text=dats;window.project.Text=folder;var process=Process.GetCurrentProcess();process.Refresh();long before=process.PrivateMemorySize64;var watch=Stopwatch.StartNew();CompleteUiVerification(window.LoadProjectDocuments,window.Dispatcher);watch.Stop();process.Refresh();var choices=ProjectDocumentChoices(folder);bool passed=window.activeDocument=="mount-source.json"&&window.editor.IsReadOnly&&window.editor.Text.Length<2*1024*1024&&choices.Files.Contains("project.json")&&window.renderer.HasVisualAsset&&window.renderer.IsGeneratedMotionPlayback;var report=new{Passed=passed,Milliseconds=watch.ElapsedMilliseconds,PrivateBytesBefore=before,PrivateBytesAfter=process.PrivateMemorySize64,PeakWorkingSetBytes=process.PeakWorkingSet64,DefaultDocument=window.activeDocument,EditorCharacters=window.editor.Text.Length,CachedPalettes=window.cachedProjectPalettes.Count,ExplicitProjectJsonAvailable=choices.Files.Contains("project.json"),GeneratedPreview=window.renderer.IsGeneratedMotionPlayback};window.DisposeWorkspace();if(!passed)throw new InvalidDataException("Large generated project defaults or preview failed.");return JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true});
     }
 }
 

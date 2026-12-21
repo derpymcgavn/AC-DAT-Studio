@@ -15,12 +15,12 @@ internal sealed class ArmorWorldCatalogWindow : Window
 {
     private readonly Engine engine;
     private readonly IReadOnlyList<ArmorWorldEntry> available;
-    private readonly IReadOnlyList<MountRiderBody> bodies;
+    private readonly IReadOnlyList<PlayerBody> bodies;
     private readonly uint? initialBody;
     private readonly TextBox search = new();
     private readonly ComboBox region = new();
     private readonly ListBox results = new() { DisplayMemberPath=nameof(ArmorWorldEntry.Name) };
-    private readonly ComboBox body = new() { DisplayMemberPath=nameof(MountRiderBody.Name),MinWidth=175 };
+    private readonly ComboBox body = new() { DisplayMemberPath=nameof(PlayerBody.Name),MinWidth=175 };
     private readonly CheckBox worn = new() { Content="On player" };
     private readonly CheckBox includeClothing = new() { Content="Include clothing",IsChecked=true };
     private readonly TextBlock caption = new() { TextWrapping=TextWrapping.Wrap };
@@ -44,7 +44,7 @@ internal sealed class ArmorWorldCatalogWindow : Window
         this.engine=engine;
         initialBody=preferredBody;
         available=ArmorWorldCatalog.Available(engine);
-        bodies=MountRiderBodies.Read(engine);
+        bodies=PlayerBodies.Read(engine);
         Title="Armor WorldObj catalog";
         Width=1040;Height=730;MinWidth=760;MinHeight=540;
         StudioTheme.Apply(this);
@@ -147,7 +147,7 @@ internal sealed class ArmorWorldCatalogWindow : Window
         updating=true;
         try
         {
-            uint? prior=(body.SelectedItem as MountRiderBody)?.SetupId??initialBody;
+            uint? prior=(body.SelectedItem as PlayerBody)?.SetupId??initialBody;
             table=results.SelectedItem is ArmorWorldEntry entry?ArmorWorldCatalog.GetClothing(engine,entry):null;
             var supported=ArmorWorldCatalog.WornBodies(table,bodies);
             worn.IsEnabled=choose.IsEnabled=supported.Count>0;
@@ -165,7 +165,7 @@ internal sealed class ArmorWorldCatalogWindow : Window
 
     private void ChooseResult()
     {
-        if(results.SelectedItem is not ArmorWorldEntry entry||body.SelectedItem is not MountRiderBody target)return;
+        if(results.SelectedItem is not ArmorWorldEntry entry||body.SelectedItem is not PlayerBody target)return;
         Chosen=entry;
         ChosenBody=target.SetupId;
         DialogResult=true;
@@ -179,7 +179,7 @@ internal sealed class ArmorWorldCatalogWindow : Window
         {
             visual.Content=null;caption.Text="No armor matches the current search.";status.Text="";return;
         }
-        uint? target=body.IsEnabled?(body.SelectedItem as MountRiderBody)?.SetupId:null;
+        uint? target=body.IsEnabled?(body.SelectedItem as PlayerBody)?.SetupId:null;
         caption.Text=$"{results.SelectedIndex+1:N0} / {matches:N0}   ·   {entry.Name}   ·   WCID {entry.Wcid}";
         try
         {
@@ -240,8 +240,8 @@ internal sealed class ArmorWorldCatalogWindow : Window
             window.search.Text="Olthoi Fighter Sleeves";
             var entry=window.results.SelectedItem as ArmorWorldEntry;
             Check(entry?.Wcid==24268&&window.visual.Content!=null,"Search finds the exact Olthoi Fighter WorldObj");
-            Check(window.body.Items.Cast<MountRiderBody>().Any(row=>row.Key=="human-male")
-                &&!window.body.Items.Cast<MountRiderBody>().Any(row=>row.Key=="lugian-male"),"Empty Lugian route is not presented as compatible");
+            Check(window.body.Items.Cast<PlayerBody>().Any(row=>row.Key=="human-male")
+                &&!window.body.Items.Cast<PlayerBody>().Any(row=>row.Key=="lugian-male"),"Empty Lugian route is not presented as compatible");
             window.worn.IsChecked=true;
             Check(window.visual.Content!=null&&window.status.Text.StartsWith("Player"),"Worn mode uses the selected player route");
             window.includeClothing.IsChecked=false;

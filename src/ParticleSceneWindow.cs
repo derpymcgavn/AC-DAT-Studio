@@ -19,7 +19,6 @@ public sealed class ParticleSceneWindow:Window
     private readonly AnimatedParticlePreview preview=new();
     private readonly TextBlock message=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,8)};
     private IReadOnlyDictionary<uint,DBObj> staged=new Dictionary<uint,DBObj>();
-    private HashSet<uint> generatedSetups=[];
     private bool loading,initialized;
     private sealed record Choice(uint? Id,string Label){public override string ToString()=>Label;}
 
@@ -39,7 +38,8 @@ public sealed class ParticleSceneWindow:Window
     private void Guard(Action action){try{action();}catch(Exception e){preview.Pause();message.Text=e.GetBaseException().Message;}}
     private void Reload()
     {
-        using var engine=new Engine(source);staged=folder==null?new Dictionary<uint,DBObj>():engine.PreviewObjects(folder);generatedSetups=folder==null?[]:JsonFiles.Read<AssetProject>(Path.Combine(folder,"project.json")).Records.Where(r=>r.Kind==nameof(Setup)&&r.GeneratedTopology!=null).Select(r=>JsonFiles.Id(r.Id)).ToHashSet();
+        using var engine=new Engine(source);
+        staged=folder==null?new Dictionary<uint,DBObj>():engine.PreviewObjects(folder);
         var models=staged.Values.OfType<Setup>().Select(s=>new Choice(s.Id,$"Project setup {s.Id:X8} · {s.Parts.Count} parts")).ToList();
         if(preferredSetup.HasValue&&models.All(s=>s.Id!=preferredSetup.Value)){var setup=engine.Read(preferredSetup.Value) as Setup;if(setup!=null)models.Add(new(setup.Id,$"Source setup {setup.Id:X8} · {setup.Parts.Count} parts"));}
         var effects=staged.Values.OfType<ParticleEmitter>().Select(e=>new Choice(e.Id,$"Project emitter {e.Id:X8}")).ToList();if(preferredEmitter.HasValue&&effects.All(e=>e.Id!=preferredEmitter.Value))effects.Add(new(preferredEmitter,$"Source emitter {preferredEmitter:X8}"));
@@ -49,7 +49,9 @@ public sealed class ParticleSceneWindow:Window
     {
         var setup=(setups.SelectedItem as Choice)?.Id;var emitter=(emitters.SelectedItem as Choice)?.Id;uint? replace=null;var candidate=setup==preferredSetup?pending:null;
         if(candidate?.AttachmentId!=null&&setup.HasValue&&folder!=null)replace=ParticleAttachments.GetAttachments(source,folder,setup.Value).FirstOrDefault(a=>a.Id==candidate.AttachmentId)?.EmitterId;
-        using var engine=new Engine(source);preview.Configure(engine,staged,setup,emitter,candidate,replace);if(setup.HasValue&&generatedSetups.Contains(setup.Value))preview.UseGeneratedMotionPlayback();message.Text=(folder==null?"Source DAT preview":$"Project: {folder}")+(candidate==null?"":" · Includes the pending attachment; no project changes are saved.");
+        using var engine=new Engine(source);
+        preview.Configure(engine,staged,setup,emitter,candidate,replace);
+        message.Text=(folder==null?"Source DAT preview":$"Project: {folder}")+(candidate==null?"":" · Includes the pending attachment; no project changes are saved.");
     }
     public static string CaptureForVerification(string source,string folder,uint setupId,uint emitterId,ParticleAttachmentOptions? pending,double seconds,string outputPng,int width=1300,int height=920)
     {
